@@ -1,0 +1,133 @@
+# Elwark Billing
+
+Central payments service for all Elwark products (Folio, Fit and later ones): offers, checkout, provider webhooks,
+orders, receipts, reliable delivery of purchase events to products. Target platform: net11.0, SDK 11.0.100.
+
+Read before any work: [../ELWARK-MIGRATION.md](../ELWARK-MIGRATION.md) (cross-project order M00-M12 and agreed
+boundaries; it wins over any local document; Billing is step M09B), then the local plan [docs/PLAN.md](docs/PLAN.md)
+(stages L0-L7). Docs are written in Russian. Start implementation only on an explicit owner command such as "execute L1"
+(see section 0 of `../ELWARK-MIGRATION.md`) and stop at the boundary of the requested stage; do not move to the next
+stage or M-step without a new command.
+
+Until L1 the repository contains an unrelated old React/Vite frontend (`src/`, `package.json`, `Dockerfile`,
+`nginx.conf` and similar) that L1 removes. Do not edit or build it, and do not mistake it for the service.
+
+A folder's language rules (test names, logging, formatting) take precedence over global or user-level instructions
+such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
+
+## Layout (target, created in L1 and later)
+
+| Path | What |
+|---|---|
+| `Elwark.Billing.slnx` | Solution |
+| `global.json` | SDK 11.0.100, `rollForward: disable` |
+| `Directory.Packages.props` | Central package versions (EF Core, Npgsql, Grpc.Tools) |
+| `src/Billing.Api` | Host: gRPC services, provider webhooks, FakeProvider checkout pages, health |
+| `src/Billing.Worker` | Background jobs (outbox delivery, webhook retries) if separated from Api |
+| `tests/Billing.Api.Tests` | API tests with PostgreSQL (Testcontainers) |
+| `contracts/` | Submodule `Elwark.Contracts` pinned to a tag; added by the owner |
+| `Dockerfile`, `railway.json`, `.github/workflows/billing.yml` | Deployment (Railway) and CI |
+| `docs/PLAN.md` | The plan |
+
+Create each item only in the stage that owns it.
+
+## Boundaries
+
+- Roles `billing.admin` and `billing.viewer` come from the Identity token; no role tables, no own audit (Backoffice
+  audits administrative actions).
+- No own legal documents: link to Identity `/legal/terms` and `/legal/privacy`.
+- `FakeProvider` is enabled by configuration in Development and staging; the application must fail to start if it is
+  enabled in Production.
+- Billing stores no secrets in sources or docs; provider credentials come from the environment.
+
+## SDK, build, test
+
+- Every command, of any kind (build, test, git read, scripts), runs with a timeout:
+
+```sh
+timeout 600 dotnet build Elwark.Billing.slnx
+timeout 900 dotnet test Elwark.Billing.slnx
+timeout 600 dotnet test tests/Billing.Api.Tests --filter <Name>
+```
+
+- Docker must be running: integration tests use Testcontainers with PostgreSQL. Tests never call real payment
+  providers; they use FakeProvider.
+- There is no `tools/run_with_timeout.py`; use plain `timeout`.
+
+## Contracts
+
+All `.proto` live only in `../Elwark.Contracts` (`proto/elwark/billing/...`). Billing consumes them through the
+submodule `contracts/` pinned to a published tag `vX.Y.Z`; code is generated at build time (Grpc.Tools), generated
+files are not committed, build never runs `git submodule update --remote`. A local `../Elwark.Contracts` path is allowed
+only for a prototype before the tag exists; a stage is accepted only on the tag. A new shared RPC is added in
+Contracts first (schema, review, release), then implemented here, then the pin is updated in a separate PR.
+
+## C# rules
+
+- Test names are `Method_Scenario_ExpectedBehavior` in PascalCase (`Add_TwoNumbers_ReturnsSumOfNumbers`). A
+  `[TestCase]` method follows the same shape; never set `TestName` or `.SetName(...)`.
+- Loggers are injected: `ILogger<T>` (Microsoft.Extensions.Logging), always the last constructor parameter, primary
+  constructors included; new dependencies go above it. No static `Log.ForContext<T>()` and no direct `Log.Information`.
+  Tests pass `NullLogger<T>.Instance`.
+- Follow the rest of Microsoft's unit testing guide: Arrange/Act/Assert, one act per test, no logic, no magic strings or
+  numbers where a constant or helper states the intent.
+- Formatting follows `.editorconfig`; target C# features of the pinned SDK.
+
+## Shared rules (same in every folder AGENTS.md)
+
+### Authority
+
+- The owner's newest instruction overrides older documents. Owner decisions are logged in
+  `../ELWARK-MIGRATION.md` (section 7) and reflected in the local plan.
+- If a requirement is unclear or contradicts another, ask; never guess.
+- The work queue is the local L-plan (docs/PLAN.md) and the M-steps of `../ELWARK-MIGRATION.md`. After a task, add the log entry
+  described in section 7 of that file and report to the owner.
+
+### Git
+
+Without a direct instruction from the owner, never:
+
+- create branches or worktrees (`git branch`, `git switch -c`, `git checkout -b`, `git worktree`);
+- commit (`git commit`, including `--amend`, merge and revert commits);
+- push (`git push` in any form).
+
+Publishing a Contracts tag and `git submodule add` change the index or remote: the agent prepares the exact commands (and the `.gitmodules` content) and stops; the owner runs them, after which the agent continues. Work in the current branch as uncommitted changes; the owner commits and pushes. Do not alter the index or history.
+The repository already exists; never run a nested `git init`.
+
+### Communication
+
+- Reply to the owner only in Russian, without mixed English prose. UI labels go in «ёлочки»; identifiers, paths and
+  commands stay as they are. Briefs to subagents may be in English.
+- Ask the owner one question at a time.
+- Before each stage, say briefly what will be done; after it, run the relevant test suites with a timeout and report.
+- Do not call usage tools, measure usage or report percentages; no automatic pause at a threshold.
+
+### Delegation and models
+
+- All implementation and review work runs through subagents. The session model is the orchestrator: it plans, briefs,
+  merges results and talks to the owner; it does not write the code itself.
+- Implementation and tests go to the model one tier **below** the orchestrator. Review goes to a model of the
+  orchestrator's tier. Only for a truly critical change (authentication, data migrations, deleting user data) may the
+  review go one tier **above**; do not use it for routine work.
+- Tiers, highest first. Claude: Fable -> Opus -> Sonnet -> Haiku. Codex: Astra -> Sol -> Terra. Example: a session on
+  Opus has Sonnet implement and Opus review, Fable only for critical reviews; a session on Sol has Terra implement and
+  Sol review, Astra only for rare complex cases.
+- At most three code-writing agents at a time (documentation and analysis agents do not count). One agent implements
+  and tests; a different, independent agent reviews.
+- Repeat the mandatory rules of this file in every brief, including the model tier rule for any nested delegation.
+- Parallel agents work in non-overlapping areas, each in its own temporary copy of the repository for builds and tests;
+  a shared file belongs to one agent until handed over. Results come back as diffs and are merged with a three-way
+  `git merge-file` (base -> copy -> main); resolve conflicts by hand.
+- An agent's report, in Russian: changed files, what changed, commands and results, what is not done.
+
+### Code (all languages)
+
+- Never add comments to code you write or change, tests included (`//`, `/* */`, `///`, `@* *@`, `<!-- -->`, CSS/JS
+  comments). Keep existing comments you did not write. Check the diff before reporting.
+- A `return` on its own line that follows other statements in its block gets one blank line above it. Exceptions: it is
+  the first statement of the block, the body of a brace-less `if`/`else`/loop, a `case`/`default` statement, or a
+  one-line guard `if (x) return y;`.
+- Tests: Arrange/Act/Assert, one act per test, no logic, no magic values. Delete empty tests and tests that assert
+  nothing. Test names and other language conventions follow this file's language section.
+- Every test run has a timeout. Verify the affected behavior; do not rerun finished suites without a reason.
+- Do not copy the whole project without a concrete need. Secrets never go into sources or docs.
