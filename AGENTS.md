@@ -203,4 +203,10 @@ The repository already exists; never run a nested `git init`.
 - Tests: Arrange/Act/Assert, one act per test, no logic, no magic values. Delete empty tests and tests that assert
   nothing. Test names and other language conventions follow this file's language section.
 - Every test run has a timeout. Verify the affected behavior; do not rerun finished suites without a reason.
+- Run `dotnet` plainly, exactly as the commands in this file: `timeout <seconds> dotnet <command> <path>`. Nothing
+  else: no environment prefixes, no `HOME`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES` or other `DOTNET_*`/`NUGET_*`
+  variables, no extra setup commands. If `dotnet` cannot write to the home directory (a sandbox), stop and ask the
+  owner to allow it; never redirect it. A `deviceid` file or a `.nuget/`, `.local/` or `Library/` folder inside a
+  repository means this rule was broken: delete it, never commit it.
+  Commands quoted in acceptance logs and reports are history: never copy their flags or variables.
 - Do not copy the whole project without a concrete need. Secrets never go into sources or docs.
