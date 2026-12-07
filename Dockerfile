@@ -1,6 +1,7 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
-COPY package*.json ./
+COPY .npmrc package*.json ./
+COPY lint/package.json lint/
 RUN npm ci
 COPY . .
 RUN npm run build

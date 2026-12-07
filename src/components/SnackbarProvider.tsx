@@ -71,7 +71,7 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
           ) : (
             <Box sx={{ pr: 0.5 }}>
               {state.payload.title ? (
-                <Typography variant="subtitle2" component="div" fontWeight={600}>
+                <Typography variant="subtitle2" component="div" sx={{ fontWeight: 600 }}>
                   {state.payload.title}
                 </Typography>
               ) : null}

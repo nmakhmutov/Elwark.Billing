@@ -70,10 +70,8 @@ export function EmailConfirmDialog({ open, token, onClose }: Props) {
           />
           <Stack
             direction="row"
-            justifyContent="center"
-            alignItems="center"
             spacing={2}
-            sx={{ mt: { xs: 2, sm: 3 } }}
+            sx={{ justifyContent: "center", alignItems: "center", mt: { xs: 2, sm: 3 } }}
           >
             <LoadingButton
               loading={confirmEmail.isPending}

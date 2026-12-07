@@ -87,7 +87,7 @@ export function ConnectionsPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h6" fontWeight={500} sx={{ fontSize: { xs: 16, md: 18 } }}>
+        <Typography variant="h6" sx={{ fontWeight: 500, fontSize: { xs: 16, md: 18 } }}>
           {t('connections.title')}
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -111,7 +111,7 @@ export function ConnectionsPage() {
         </Box>
       ) : (
         <Paper elevation={0} sx={{ p: 4 }}>
-          <Stack alignItems="center" spacing={2}>
+          <Stack sx={{ alignItems: "center" }} spacing={2}>
             <Box
               component="img"
               src="/images/empty_social_connections.svg"

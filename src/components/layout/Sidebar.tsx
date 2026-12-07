@@ -174,17 +174,15 @@ export function Sidebar({ onClose }: Props) {
         <Box sx={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
           <Typography
             variant="body2"
-            fontWeight={600}
             noWrap
-            sx={{ color: 'text.primary', lineHeight: 1.3 }}
+            sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.3 }}
           >
             {displayName || '—'}
           </Typography>
           <Typography
             variant="caption"
             noWrap
-            display="block"
-            sx={{ color: 'text.secondary', mt: 0.25 }}
+            sx={{ display: "block", color: 'text.secondary', mt: 0.25 }}
           >
             {primaryEmail || '—'}
           </Typography>
@@ -256,14 +254,14 @@ export function Sidebar({ onClose }: Props) {
             {initials}
           </Avatar>
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="subtitle2" fontWeight={600} noWrap>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }} noWrap>
               {displayName || '—'}
             </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ mt: 0.25 }}>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block", mt: 0.25 }}>
               {primaryEmail || '—'}
             </Typography>
             {memberSinceLine ? (
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.75 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
                 {memberSinceLine}
               </Typography>
             ) : null}
@@ -274,7 +272,7 @@ export function Sidebar({ onClose }: Props) {
 
         <ListItemButton onClick={handleSignOut} sx={{ ...accountMenuRowSx, color: 'error.main' }}>
           <LogoutIcon sx={{ fontSize: 20, mr: 1.5, flexShrink: 0 }} />
-          <Typography variant="body2" fontWeight={500}>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
             {t('common.signOut')}
           </Typography>
         </ListItemButton>
@@ -316,7 +314,7 @@ export function Sidebar({ onClose }: Props) {
               >
                 {icon}
               </Box>
-              <Typography variant="body2" fontWeight={active ? 500 : 400} sx={{ fontSize: '0.9375rem' }}>
+              <Typography variant="body2" sx={{ fontWeight: active ? 500 : 400, fontSize: '0.9375rem' }}>
                 {label}
               </Typography>
             </ListItemButton>

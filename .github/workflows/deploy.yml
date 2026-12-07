@@ -9,11 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Github Action
-        uses: actions/checkout@master
+        uses: actions/checkout@v7.0.1
 
       - name: Compose build ${{ env.SERVICE }}
         run: sudo -E docker compose build ${{ env.SERVICE }}
-        working-directory: ./src
+        working-directory: .
         shell: bash
         env:
           TAG: latest

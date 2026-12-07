@@ -1,73 +1,23 @@
-# React + TypeScript + Vite
+# Elwark.Billing
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Репозиторий пока содержит прежний кабинет на React, TypeScript и Vite. Целевой платёжный сервис Billing ещё не реализован: его границы, условия и этапы L0–L7 описаны в [плане](docs/PLAN.md), общий порядок — в [оркестрации Elwark](../ELWARK-MIGRATION.md). На L1 прежний кабинет заменяется сервисом; его текущая работа не подтверждает наличие платёжного backend.
 
-Currently, two official plugins are available:
+## Прежний кабинет
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Для локального запуска нужен Node.js версии `^20.19.0`, `^22.13.0` или `>=24` и npm:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```sh
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Адрес dev-сервера выводится в терминале. Для реального входа и запросов нужны настройки OIDC и API: перечень имён и ссылки на исходные файлы — в [инвентаре окружения](docs/implementation/environment-inventory.md). Их наличие и доступность внешних сервисов не подтверждены.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Проверки и сборка из корня репозитория:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```sh
+npm run lint
+npm run build
 ```
+
+Образ существующего кабинета собирается из [Dockerfile](Dockerfile), который раздаёт статику через nginx. Действующие настройки и ограничения развёртывания перечислены в инвентаре окружения. Дополнительные материалы — в [указателе документации](docs/README.md).

@@ -32,9 +32,8 @@ export function AppBrandMark({ logoHeight = 32, titleVariant = 'h6' }: Props) {
       <Typography
         variant={titleVariant}
         component="span"
-        fontWeight={500}
         noWrap
-        sx={{
+        sx={{ fontWeight: 500,
           color: 'text.primary',
           lineHeight: 1.2,
           fontSize: titleVariant === 'h6' ? '1.3125rem' : '1.0625rem',

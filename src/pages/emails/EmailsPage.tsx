@@ -109,7 +109,7 @@ export function EmailsPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h6" fontWeight={500} sx={{ fontSize: { xs: 16, md: 18 } }}>
+        <Typography variant="h6" sx={{ fontWeight: 500, fontSize: { xs: 16, md: 18 } }}>
           {t('emails.title')}
         </Typography>
         <Typography variant="body2" color="text.secondary">

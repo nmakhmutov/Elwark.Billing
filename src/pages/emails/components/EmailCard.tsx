@@ -10,7 +10,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { DeleteOutline, MoreVert, StarOutline } from '@mui/icons-material';
+import { DeleteOutlined, MoreVert, StarOutlined } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import type { Email } from '../../../api/types';
 import { AppleLogo } from '../../../components/AppleLogo';
@@ -154,16 +154,13 @@ export function EmailCard({
     >
       <Stack
         direction="row"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
-        justifyContent="space-between"
         spacing={1.5}
-        sx={{ width: '100%' }}
+        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: "space-between", width: '100%' }}
       >
         <Stack
           direction="row"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
           spacing={1.5}
-          sx={{ flex: 1, minWidth: 0 }}
+          sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, flex: 1, minWidth: 0 }}
         >
           <EmailDomainAvatar email={email.value} />
           <Box
@@ -176,14 +173,13 @@ export function EmailCard({
               gap: 0.5,
             }}
           >
-            <Typography variant="body2" fontWeight={500} noWrap sx={{ minWidth: 0, width: '100%' }}>
+            <Typography variant="body2" noWrap sx={{ fontWeight: 500, minWidth: 0, width: '100%' }}>
               {email.value}
             </Typography>
             <Stack
               direction="row"
-              alignItems="center"
+              sx={{ alignItems: "center", flexWrap: "wrap" }}
               spacing={0.75}
-              flexWrap="wrap"
               useFlexGap
             >
               <Chip
@@ -239,7 +235,7 @@ export function EmailCard({
             {isSettingPrimary ? (
               <CircularProgress size={18} sx={{ mr: 1 }} />
             ) : (
-              <StarOutline sx={{ mr: 1, fontSize: 18 }} />
+              <StarOutlined sx={{ mr: 1, fontSize: 18 }} />
             )}
             {t('emails.makePrimary')}
           </MenuItem>
@@ -259,7 +255,7 @@ export function EmailCard({
             {isDeleting ? (
               <CircularProgress size={18} sx={{ mr: 1, color: 'error.main' }} />
             ) : (
-              <DeleteOutline sx={{ mr: 1, fontSize: 18 }} />
+              <DeleteOutlined sx={{ mr: 1, fontSize: 18 }} />
             )}
             {t('common.delete')}
           </MenuItem>

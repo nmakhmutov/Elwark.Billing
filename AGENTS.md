@@ -1,5 +1,7 @@
 # Elwark Billing
 
+The [workspace v1 format policy](../AGENTS.md#собственные-форматы-до-выпуска) is mandatory and takes precedence over local rules.
+
 Central payments service for all Elwark products (Folio, Fit and later ones): offers, checkout, provider webhooks,
 orders, receipts, reliable delivery of purchase events to products. Target platform: net11.0, SDK 11.0.100.
 
@@ -26,7 +28,7 @@ such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
 | `src/Billing.Worker` | Background jobs (outbox delivery, webhook retries) if separated from Api |
 | `tests/Billing.Api.Tests` | API tests with PostgreSQL (Testcontainers) |
 | `contracts/` | Submodule `Elwark.Contracts` pinned to a tag; added by the owner |
-| `Dockerfile`, `railway.json`, `.github/workflows/billing.yml` | Deployment (Railway) and CI |
+| `Dockerfile`, `.github/workflows/billing.yml` | Container image and CI (hosting provider deferred to O1) |
 | `docs/PLAN.md` | The plan |
 
 Create each item only in the stage that owns it.
@@ -62,16 +64,87 @@ files are not committed, build never runs `git submodule update --remote`. A loc
 only for a prototype before the tag exists; a stage is accepted only on the tag. A new shared RPC is added in
 Contracts first (schema, review, release), then implemented here, then the pin is updated in a separate PR.
 
+## Backend architecture
+
+- **DDD:** Model the domain around aggregates with explicit boundaries, rich entities, immutable value objects,
+  strongly typed IDs, and aggregate-specific exceptions deriving from abstract `DomainException`. Keep `Billing.Domain`
+  free of ASP.NET Core, EF Core, Protobuf, Mediator, and external SDK dependencies. Enforce domain invariants inside
+  domain types and reject invalid default values before mutating state.
+- **SOLID:** Keep classes and handlers focused on a single responsibility (SRP); extend behavior through composition
+  and small cohesive interfaces (OCP/ISP); define application ports (`I*Store`, `I*Reader`, payment provider ports) in
+  `Billing.Application` and implement them in `Billing.Infrastructure` (DIP).
+- **DRY:** Extract genuinely shared domain rules, validation extensions, and query or mapping helpers instead of
+  duplicating logic across handlers or stores, without introducing speculative abstractions.
+- **KISS:** Prefer direct, readable code, flat control flow, and small cohesive types over unnecessary indirection,
+  deep inheritance hierarchies, or generic frameworks.
+- **Layering:** Dependencies run strictly from `Billing.Api` (and `Billing.Worker`) -> `Billing.Infrastructure` ->
+  `Billing.Application` -> `Billing.Domain`. Keep `Program.cs` focused on startup and composition; move web, auth,
+  persistence, and middleware setup into dedicated registration and pipeline extensions.
+- **Mediator (source-generated) & Validation:** Register `Mediator.SourceGenerator` (`AddMediator` with
+  `ServiceLifetime.Scoped`) and FluentValidation validators in `Billing.Application`. Keep Mediator handlers and
+  Mediator package references out of `Billing.Infrastructure`. Model every application operation as a distinct
+  `ICommand`/`ICommand<T>` (`*Command`) or `IQuery`/`IQuery<T>` (`*Query`), with its `*CommandHandler`/`*QueryHandler`
+  in the same file. Handlers call repositories and application ports directly; calling `IMediator` from a handler
+  requires a rare and clearly justified case. Validate requests with FluentValidation `AbstractValidator<T>` through
+  `ValidationBehavior<,>` and log only safe operation metadata (request type, correlation ID, outcome, elapsed ms,
+  domain error code — never secrets or PII) through `RequestLoggingBehavior<,>`.
+- **Logging (Serilog + `ILogger<T>`):** Configure `Serilog.AspNetCore` at the host (`UseSerilog`, enriched with
+  `ApplicationName`, configured from `IConfiguration`). Inject `ILogger<T>` (`Microsoft.Extensions.Logging`) as the
+  **last** constructor parameter, primary constructors included; new dependencies go above it. Prefer source-generated
+  `[LoggerMessage]` for structured hot paths. Never use static `Log.ForContext<T>()` or direct `Log.Information(...)`.
+  Tests pass `NullLogger<T>.Instance`.
+- **PostgreSQL & EF Core:** Use one `BillingDbContext` backed by `Npgsql.EntityFrameworkCore.PostgreSQL` and
+  `EFCore.NamingConventions` (`snake_case`). Put each `IEntityTypeConfiguration<T>` in a separate file under
+  `EntityConfigurations` (or `Persistence/Configurations`). Map persisted properties with explicit `HasColumnName` in
+  `snake_case`, except provider-managed `xmin` row versions, which use only `IsRowVersion()`. Store persisted enums
+  numerically with explicit stable values. Enforce domain invariants in code and keep the target model free of `CHECK`
+  constraints. Preserve nullability, keys, indexes, `xmin`, and transaction guards. Maintain one current initial EF
+  migration and matching model snapshot for new, empty databases; never automatically delete an existing database. Keep
+  any raw SQL that EF Core cannot express centralized in a dedicated `RawSql` file.
+
+## C# 15
+
+- Use the stable C# 15 language version (`net11.0`, `LangVersion` `15.0`, nullable reference types enabled) and
+  actively use its features, including features inherited from earlier versions, when they make new or changed code
+  clearer, safer, or simpler. Preserve type safety, nullability contracts, API behavior, and EF Core, serialization, or
+  source-generator requirements. Keep unrelated code out of syntax-only rewrites.
+- Evaluate collection expression arguments for construction options and extension indexers for natural indexing APIs.
+  Consider unions or closed hierarchies for genuinely closed sets of outcomes where exhaustive matching improves
+  correctness. Consider labeled `break` and `continue` where they simplify nested control flow.
+- Use `extension(...)` blocks for instance and static extension members where compiler nullability analysis supports
+  the required contract. Prefer records, pattern matching, collection expressions, and primary constructors where they
+  express intent directly. Keep the stable language version explicit and avoid preview-only features.
+- See [C# 15 language features](https://learn.microsoft.com/dotnet/csharp/whats-new/csharp-15).
+
 ## C# rules
 
+- Validate required values at the boundary that receives untrusted input. Within that validated flow, honor non-nullable
+  parameter contracts and avoid repeating null guards. Keep nullable reference types enabled and preserve checks for
+  meaningful absence, invalid input, and domain invariants.
+- Use `Meziantou.Framework.StronglyTypedId<T>` for scalar identifiers. Enable the generated System.Text.Json converter,
+  disable the MongoDB and Newtonsoft.Json converters, and set `GenerateToStringAsRecord = false`. Use UUIDv7 for new
+  GUID entity IDs. Keep `AccountId` a positive `long` / PostgreSQL `bigint`, and a decimal string on the wire in gRPC
+  contracts.
+- Put one top-level Domain type in each file, named after the type. Group Domain types by aggregate: place its entities,
+  value objects, identifiers, enums, exceptions, and repository interfaces together; keep genuinely shared types at the
+  Domain root.
+- Name value-type emptiness checks `IsEmpty`. Use the `IsEmpty` and `IsNotEmpty` extension properties for
+  whitespace-aware string emptiness checks and reserve `string.IsNullOrWhiteSpace` for `StringExtensions`.
+- Separate adjacent property declarations and adjacent methods in interfaces with one blank line.
+- Format standalone and chained LINQ and EF Core queries vertically, with each `.Operator(...)` call on its own indented
+  line starting from the query source. Inside boolean conditions (`if`, `while`, `&&` / `||` expressions), keep a single
+  short LINQ predicate on one line; when a boolean condition wraps across multiple lines, place one condition per line
+  with `&&` or `||` at the start of each continuation line.
+- Format parameter and argument lists in method calls, object creations (`new`), method declarations, constructors
+  (including primary constructors), and `record` declarations on one line when fitting within 120 characters; otherwise
+  wrap with one parameter or argument per line, keeping the opening `(` at the end of the opening line and placing the
+  closing `)` on its own line aligned with the statement or declaration (single-argument calls with a multi-line lambda
+  may keep the lambda opening on the same line).
+- Formatting follows `.editorconfig`. Group project items by responsibility consistently across the solution.
 - Test names are `Method_Scenario_ExpectedBehavior` in PascalCase (`Add_TwoNumbers_ReturnsSumOfNumbers`). A
-  `[TestCase]` method follows the same shape; never set `TestName` or `.SetName(...)`.
-- Loggers are injected: `ILogger<T>` (Microsoft.Extensions.Logging), always the last constructor parameter, primary
-  constructors included; new dependencies go above it. No static `Log.ForContext<T>()` and no direct `Log.Information`.
-  Tests pass `NullLogger<T>.Instance`.
-- Follow the rest of Microsoft's unit testing guide: Arrange/Act/Assert, one act per test, no logic, no magic strings or
-  numbers where a constant or helper states the intent.
-- Formatting follows `.editorconfig`; target C# features of the pinned SDK.
+  `[Theory]`/`[TestCase]` method follows the same shape; never set `TestName` or a custom display name.
+- Follow Microsoft's unit testing guide: Arrange/Act/Assert, one act per test, no logic, no magic strings or numbers
+  where a constant or helper states the intent.
 
 ## Shared rules (same in every folder AGENTS.md)
 

@@ -201,7 +201,7 @@ export function ProfilePage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {/* Page header */}
       <Box>
-        <Typography variant="h6" fontWeight={500} sx={{ fontSize: { xs: 16, md: 18 } }}>
+        <Typography variant="h6" sx={{ fontWeight: 500, fontSize: { xs: 16, md: 18 } }}>
           {t('profile.title')}
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -212,7 +212,7 @@ export function ProfilePage() {
       <form onSubmit={handleSubmit}>
         <Card sx={{ mb: 3, bgcolor: 'transparent' }}>
           <CardContent sx={{ px: 0 }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>
               {t('profile.personalInfo')}
             </Typography>
             <Box
@@ -260,7 +260,7 @@ export function ProfilePage() {
               />
             </Box>
 
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mt: 4, mb: 2 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 4, mb: 2 }}>
               {t('profile.preferences')}
             </Typography>
             <Box
@@ -290,7 +290,7 @@ export function ProfilePage() {
                   </Box>
                 )}
                 renderInput={(params) => {
-                  const { InputProps, inputProps, InputLabelProps, ...rest } = params;
+                  const { slotProps, ...rest } = params;
                   return (
                     <TextField
                       {...rest}
@@ -298,19 +298,18 @@ export function ProfilePage() {
                       error={Boolean(errors.countryCode)}
                       helperText={errors.countryCode}
                       slotProps={{
-                        inputLabel: InputLabelProps,
+                        ...slotProps,
                         input: {
-                          ...InputProps,
+                          ...slotProps.input,
                           endAdornment: (
                             <>
                               {countriesPending ? (
                                 <CircularProgress color="inherit" size={20} sx={{ mr: 0.5 }} />
                               ) : null}
-                              {InputProps.endAdornment}
+                              {slotProps.input.endAdornment}
                             </>
                           ),
                         },
-                        htmlInput: inputProps,
                       }}
                       aria-busy={countriesPending}
                     />
@@ -325,7 +324,7 @@ export function ProfilePage() {
                 onChange={(_, v) => update({ timezone: v?.id ?? '' })}
                 getOptionLabel={(opt: Timezone) => formatTimezone(opt)}
                 renderInput={(params) => {
-                  const { InputProps, inputProps, InputLabelProps, ...rest } = params;
+                  const { slotProps, ...rest } = params;
                   return (
                     <TextField
                       {...rest}
@@ -333,19 +332,18 @@ export function ProfilePage() {
                       error={Boolean(errors.timezone)}
                       helperText={errors.timezone}
                       slotProps={{
-                        inputLabel: InputLabelProps,
+                        ...slotProps,
                         input: {
-                          ...InputProps,
+                          ...slotProps.input,
                           endAdornment: (
                             <>
                               {timezonesPending ? (
                                 <CircularProgress color="inherit" size={20} sx={{ mr: 0.5 }} />
                               ) : null}
-                              {InputProps.endAdornment}
+                              {slotProps.input.endAdornment}
                             </>
                           ),
                         },
-                        htmlInput: inputProps,
                       }}
                       aria-busy={timezonesPending}
                     />

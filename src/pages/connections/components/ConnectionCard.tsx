@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { DeleteOutline, MoreVert } from '@mui/icons-material';
+import { DeleteOutlined, MoreVert } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import type { Connection, ExternalService } from '../../../api/types';
 import { GoogleLogo } from '../../../components/GoogleLogo';
@@ -110,16 +110,13 @@ export function ConnectionCard({ connection, onDelete, isDeleting }: Props) {
     >
       <Stack
         direction="row"
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
-        justifyContent="space-between"
         spacing={1.5}
-        sx={{ width: '100%' }}
+        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: "space-between", width: '100%' }}
       >
         <Stack
           direction="row"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
           spacing={1.5}
-          sx={{ flex: 1, minWidth: 0 }}
+          sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, flex: 1, minWidth: 0 }}
         >
           <ConnectionAvatar connection={connection} />
           <Box
@@ -134,9 +131,8 @@ export function ConnectionCard({ connection, onDelete, isDeleting }: Props) {
           >
             <Typography
               variant="body1"
-              fontWeight={500}
               noWrap
-              sx={{ minWidth: 0, width: '100%' }}
+              sx={{ fontWeight: 500, minWidth: 0, width: '100%' }}
               color={hasDisplayName ? 'text.primary' : 'text.secondary'}
             >
               {titleText}
@@ -154,9 +150,8 @@ export function ConnectionCard({ connection, onDelete, isDeleting }: Props) {
 
         <Stack
           direction="row"
-          alignItems="center"
           spacing={0.5}
-          sx={{ flexShrink: 0, alignSelf: { xs: 'flex-start', sm: 'center' } }}
+          sx={{ alignItems: "center", flexShrink: 0, alignSelf: { xs: 'flex-start', sm: 'center' } }}
         >
           <Chip
             size="small"
@@ -186,7 +181,7 @@ export function ConnectionCard({ connection, onDelete, isDeleting }: Props) {
           {isDeleting ? (
             <CircularProgress size={18} sx={{ mr: 1, color: 'error.main' }} />
           ) : (
-            <DeleteOutline sx={{ mr: 1, fontSize: 18 }} />
+            <DeleteOutlined sx={{ mr: 1, fontSize: 18 }} />
           )}
           {t('common.delete')}
         </MenuItem>
