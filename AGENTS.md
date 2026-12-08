@@ -130,6 +130,17 @@ Contracts first (schema, review, release), then implemented here, then the pin i
   Domain root.
 - Name value-type emptiness checks `IsEmpty`. Use the `IsEmpty` and `IsNotEmpty` extension properties for
   whitespace-aware string emptiness checks and reserve `string.IsNullOrWhiteSpace` for `StringExtensions`.
+- Prefer extension members to static helper calls, both for library APIs and in new code: `value.ToTimestamp()`,
+  `timestamp.ToDateTimeOffset()` and `timeSpan.ToDuration()` instead of `Timestamp.FromDateTimeOffset(...)`,
+  `Timestamp.FromDateTime(...)` or `Duration.FromTimeSpan(...)`. Write a new helper as an `extension(...)` member of
+  the type it works on, not as a static utility method.
+- Conversions between a proto message and a domain type live only in a `partial class` of the generated message
+  (`Contracts/<Package>/<Message>.cs`, in the generated namespace): `static Message From(DomainType value)` and
+  `DomainType ToDomain()`, with `TryToDomain()` for a nullable parse. No inline `new Message { ... }` mapping, `ToWire`
+  or parse helpers and no helper classes elsewhere; invalid wire values throw the project's INVALID_ARGUMENT
+  validation error from `ToDomain()`. Each message is generated in exactly one project, so its partial exists once.
+  Two exceptions are allowed: a static null-safe `ToDomain(Message? value)` in the same partial for an optional nested
+  field, and conversions of proto enums as `extension(...)` members of a static class (an enum cannot be partial).
 - Separate adjacent property declarations and adjacent methods in interfaces with one blank line.
 - Format standalone and chained LINQ and EF Core queries vertically, with each `.Operator(...)` call on its own indented
   line starting from the query source. Inside boolean conditions (`if`, `while`, `&&` / `||` expressions), keep a single
