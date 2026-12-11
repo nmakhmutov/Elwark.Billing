@@ -178,6 +178,9 @@ Contracts first (schema, review, release), then is implemented here, then the pi
   Domain or library type with an operation it needs often. Behavior a type needs inside its own project belongs on
   the type itself (instance or static member), never in an extension declared in the same project. Use the generated
   members of strongly typed IDs (`XxxId.TryParse`) instead of parallel parse helpers.
+- A local collection variable is declared with `var` and an explicit constructor: `var items = new List<Item>();`,
+  `var ids = new HashSet<string>(StringComparer.Ordinal);`, never `List<Item> items = [];`. Collection expressions
+  stay for fields, properties, arguments and return values, where the target type is already stated.
 - Proto/domain conversions live only in a `partial class` of the generated message
   (`Contracts/<Package>/<Message>.cs`, generated namespace): `static Message From(DomainType value)`, `DomainType
   ToDomain()`, `TryToDomain()` for a nullable parse. No inline `new Message { ... }` mapping, `ToWire` or parse
