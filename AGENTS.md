@@ -28,7 +28,8 @@ that breaks it is not done, whatever its tests say.
   aggregate) is only for broken invariants.
 - **Ports in Application, adapters in Infrastructure.** `I*Store` per aggregate root, `I*Reader` for read models,
   provider ports for external systems. Interfaces are small and shaped by the caller.
-- **CQRS through source-generated Mediator.** One `*Command`/`*Query` and its handler per file; validation by
+- **CQRS through source-generated Mediator.** One folder per scenario; the `*Command`/`*Query` record and its handler
+  live in one file, the validator (if any) and the result union next to it in the same folder; validation by
   FluentValidation behaviors. Handlers call ports directly, never `ISender` from a handler. Reads are `AsNoTracking`
   projections and never load an aggregate.
 - **Hosts are thin.** Endpoints, pages, gRPC services, view models and jobs translate input, send one command or query,
@@ -36,14 +37,19 @@ that breaks it is not done, whatever its tests say.
 - **Wire mapping at the edge.** Proto ↔ domain conversions live in a `partial class` of the generated message
   (`static Message From(T)`, `T ToDomain()`, `TryToDomain()`); invalid wire values become INVALID_ARGUMENT there.
 - **Persistence.** One `DbContext` owns the model; one entity configuration per file; explicit `snake_case` column
-  names; enums stored with explicit numeric values; raw SQL only in `RawSql.cs`; one current initial migration,
-  regenerated with the model, never hand-edited except for documented `migrationBuilder.Sql` blocks.
+  names; enums stored with explicit numeric values; one current initial migration, regenerated with the model, never
+  hand-edited except for documented `migrationBuilder.Sql` blocks. Queries and bulk changes go through EF Core
+  (LINQ, `ExecuteUpdate`, `ExecuteDelete`); raw SQL is kept to the minimum, only for PostgreSQL features EF Core
+  cannot express (advisory locks, `FOR UPDATE`/`SKIP LOCKED`, `ON CONFLICT`), and lives in `RawSql.cs`.
 - **Background work** runs on Quartz.NET with a PostgreSQL cluster store; every job is idempotent and claims its rows
   (`FOR UPDATE SKIP LOCKED`), so any number of replicas is safe.
 - **Framework first.** Use the built-in ASP.NET Core, EF Core, Grpc and BCL feature before writing infrastructure:
   `[Authorize]` and policies, Request Timeouts, request size metadata, Output Caching, options binding and
   validation, `IExceptionHandler`, `Base64Url`, `HybridCache`. No side channels through `UserState` or
   `HttpContext.Items`, no reflection over attributes where endpoint metadata or options exist.
+- **Errors over HTTP** are ProblemDetails (`AddProblemDetails`, a global `IExceptionHandler`) with a `code`
+  extension; one edge extension turns both exceptions and result-union cases into the response. No per-endpoint
+  helpers like `NotFound()` or hand-built `{ error = ... }` bodies.
 - **SOLID.** One reason to change per type and file; extend with new types, not with flags and growing `switch`; no
   `NotSupportedException` stubs; constructor injection only; no static state or service locator.
 
