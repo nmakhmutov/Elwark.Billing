@@ -24,8 +24,8 @@ that breaks it is not done, whatever its tests say.
 - **One aggregate per transaction.** A command loads the aggregate, calls its methods and saves it. The root carries
   the concurrency token and the domain events; persistence writes the events to the outbox in the same transaction.
 - **Outcomes, not exceptions, for expected cases.** Not found, conflict, stale revision, already done, forbidden are
-  values of a closed union returned by the handler. `DomainException` (closed, with a stable `Code` and `Kind`) is only
-  for broken invariants.
+  values of a closed union returned by the handler. `DomainException` (closed, with a stable `Code`; one subclass per
+  aggregate) is only for broken invariants.
 - **Ports in Application, adapters in Infrastructure.** `I*Store` per aggregate root, `I*Reader` for read models,
   provider ports for external systems. Interfaces are small and shaped by the caller.
 - **CQRS through source-generated Mediator.** One `*Command`/`*Query` and its handler per file; validation by
