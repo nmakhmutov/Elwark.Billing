@@ -174,6 +174,10 @@ Contracts first (schema, review, release), then is implemented here, then the pi
   `timestamp.ToDateTimeOffset()`, `timeSpan.ToDuration()` instead of `Timestamp.FromDateTimeOffset(...)`,
   `Timestamp.FromDateTime(...)`, `Duration.FromTimeSpan(...)`. A new helper is an `extension(...)` member of the type
   it works on, never a static utility method.
+- Extension members serve module boundaries: an outer layer (Application, Infrastructure, Api, Worker) extends a
+  Domain or library type with an operation it needs often. Behavior a type needs inside its own project belongs on
+  the type itself (instance or static member), never in an extension declared in the same project. Use the generated
+  members of strongly typed IDs (`XxxId.TryParse`) instead of parallel parse helpers.
 - Proto/domain conversions live only in a `partial class` of the generated message
   (`Contracts/<Package>/<Message>.cs`, generated namespace): `static Message From(DomainType value)`, `DomainType
   ToDomain()`, `TryToDomain()` for a nullable parse. No inline `new Message { ... }` mapping, `ToWire` or parse
