@@ -119,7 +119,12 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 
 ## Сценарии платежей (источник приёмки)
 
-Образец поведения — платёжная часть Folio: файлы `Elwark.Folio/server-rust/crates/{domain,application,infrastructure}/src/payments*` и `server-rust/tests/tests/payments.rs` (после переноса Rust-кода на S1 они читаются там до S6, затем — в git-истории Folio). Rust не переносится; сценарии переписываются как тесты .NET.
+Образец поведения — платёжная часть в истории Git Folio. Сценарии переписываются как тесты .NET.
+[Домен](https://github.com/nmakhmutov/Elwark.Folio/blob/37ee8f57894373050fa3d0b17c048b8a70c6e028/server-rust/crates/domain/src/payments.rs) ·
+[Приложение](https://github.com/nmakhmutov/Elwark.Folio/blob/37ee8f57894373050fa3d0b17c048b8a70c6e028/server-rust/crates/application/src/payments.rs) ·
+[Инфраструктура](https://github.com/nmakhmutov/Elwark.Folio/blob/37ee8f57894373050fa3d0b17c048b8a70c6e028/server-rust/crates/infrastructure/src/payments.rs) ·
+[Обработка событий](https://github.com/nmakhmutov/Elwark.Folio/blob/37ee8f57894373050fa3d0b17c048b8a70c6e028/server-rust/crates/infrastructure/src/payments/events.rs) ·
+[Платёжные тесты](https://github.com/nmakhmutov/Elwark.Folio/blob/37ee8f57894373050fa3d0b17c048b8a70c6e028/server-rust/tests/tests/payments.rs).
 
 1. Идемпотентный checkout по ключу запроса, окно 15 минут; повтор возвращает ту же сессию.
 2. Цена и товар фиксируются при создании сессии; новая сессия требует актуальной цены и настроенного маршрута; ожидающая сессия перепроверяет цену после изменения.
