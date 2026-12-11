@@ -40,6 +40,10 @@ that breaks it is not done, whatever its tests say.
   regenerated with the model, never hand-edited except for documented `migrationBuilder.Sql` blocks.
 - **Background work** runs on Quartz.NET with a PostgreSQL cluster store; every job is idempotent and claims its rows
   (`FOR UPDATE SKIP LOCKED`), so any number of replicas is safe.
+- **Framework first.** Use the built-in ASP.NET Core, EF Core, Grpc and BCL feature before writing infrastructure:
+  `[Authorize]` and policies, Request Timeouts, request size metadata, Output Caching, options binding and
+  validation, `IExceptionHandler`, `Base64Url`, `HybridCache`. No side channels through `UserState` or
+  `HttpContext.Items`, no reflection over attributes where endpoint metadata or options exist.
 - **SOLID.** One reason to change per type and file; extend with new types, not with flags and growing `switch`; no
   `NotSupportedException` stubs; constructor injection only; no static state or service locator.
 
@@ -50,6 +54,13 @@ that breaks it is not done, whatever its tests say.
 - Extension members only at module boundaries: an outer layer extends a Domain or library type with an operation it
   needs often. Behavior of a type declared in the same project is a member of that type. Use generated members
   (`XxxId.TryParse`) instead of parallel helpers.
+- **Interfaces declare, classes implement.** No default interface members, static interface methods with bodies or
+  any other code in an interface. Shared behavior goes interface → abstract base class → concrete class.
+- Await into a local before branching on it: `var result = await store.TryExecuteAsync(...);`, then
+  `return result switch { ... };`; never `switch` or `return` directly on an awaited call.
+- A result or failure union is one closed type with nested `sealed record` cases and static factories that
+  carry the code (`Failure.AccountNotFound()`); no separate code-constant classes. Exceptions stay one subclass
+  per aggregate.
 - A local collection is `var items = new List<Item>();` (with a comparer in the constructor when needed), never
   `List<Item> items = [];`. Collection expressions are for fields, properties, arguments and return values.
 - Logging: `ILogger<T>` injected as the **last** constructor parameter (new dependencies go above it);
