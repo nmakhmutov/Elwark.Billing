@@ -2,11 +2,9 @@
 
 До явной отмены владельцем действует одна актуальная начальная EF-схема для пустой БД: модель, baseline и snapshot обновляются вместе без цепочек только ради совместимости. Существующие базы автоматически не удаляются.
 
-Статус на 2026-12-03: план. Репозиторий `Elwark.Billing` пока содержит старый React/Vite-frontend, не относящийся к целевому сервису; на L1 он удаляется и заменяется сервисом на .NET 11. Порядок — [ROADMAP](../../Elwark.Folio/docs/tasks/ROADMAP.md) (P07, P39–P46, этапы L0–L7). Правила работы агента и инженерный стандарт — [AGENTS.md](../AGENTS.md). Решение владельца о платежах — [07-owner-decisions](../../Elwark.Folio/docs/product/07-owner-decisions.md). Сторона Folio — этапы S1 и S9 [задачи 07](../../Elwark.Folio/docs/tasks/07-server-refactoring.md). Billing входит в первый релиз и обязателен до запуска.
+На 2026-12-12 L0 принят. [L1](#l1-каркас) реализован локально, приёмка ждёт прогона с Docker и CI. Порядок — [ROADMAP](../../Elwark.Folio/docs/tasks/ROADMAP.md) (P07, P39–P46, этапы L0–L7). Правила работы агента и инженерный стандарт — [AGENTS.md](../AGENTS.md). Решение владельца о платежах — [07-owner-decisions](../../Elwark.Folio/docs/product/07-owner-decisions.md). Сторона Folio — этапы S1 и S9 [задачи 07](../../Elwark.Folio/docs/tasks/07-server-refactoring.md). Billing входит в первый релиз и обязателен до запуска.
 
 План исполняется автономным агентом: реализация начинается только по команде владельца («выполни L1»); агент выполняет этапы по порядку и останавливается на границе этапа, на открытом вопросе или на внешнем условии.
-
-Подтверждён HEAD `e455a25` старого кабинета.
 
 ## Назначение
 
@@ -17,7 +15,7 @@
 - **2026-12-03, fake-провайдер.** Billing поставляется с адаптером `FakeProvider`. `CreateCheckout` возвращает HTTPS-URL тестовой страницы оплаты самого Billing (минимальная серверно-рендеримая страница) с кнопками «Оплатить», «Отклонить», «Вернуть деньги». Действие порождает нормализованное событие провайдера и проходит тот же конвейер, что вебхук настоящего провайдера: `provider_events` → `orders` → `outbox` → `HandleBillingEvent` (`PurchaseCompleted`/`PurchaseReversed`) в продукте. Fake включается конфигурацией в Development и staging; если он включён в Production, Billing не стартует. Fake используется в интеграционных тестах и в Folio для сквозной проверки покупки лицензии.
 - **Роли.** Права на административные операции — роли `billing.admin` и `billing.viewer` из токена Identity (`accounts.roles`). Таблиц ролей в Billing нет. Собственного audit нет: административные действия журналирует Backoffice.
 - **Юридические тексты.** Своих документов Billing не держит. Страницы оплаты и чеки ссылаются на `/legal/terms` и `/legal/privacy` Identity.Api; базовый URL Identity берётся из конфигурации.
-- **AccountDeleted (минимум до решения L0).** Billing хранит финансовые записи, обязательные по закону, и удаляет или обезличивает персональные связи по решению L0. Подписка на `AccountDeleted` реализуется после решения L0; до него Billing события удаления не обрабатывает и ничего не стирает.
+- **AccountDeleted.** Правила хранения финансовых записей и обезличивания персональных связей определяются перед реальными продажами в L2b. До утверждения правил Billing не подписывается на `AccountDeleted` и ничего по этому событию не стирает.
 
 ## Граф связей
 
@@ -46,7 +44,7 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 
 ## Технологии
 
-.NET 11 (SDK 11.0.100), ASP.NET Core, gRPC, PostgreSQL (EF Core, Npgsql) — как в Identity. Внутренние вызовы — machine identity по общим правилам Identity и Contracts. Снаружи открыты только вебхуки провайдеров, страница возврата после оплаты и тестовая страница fake-провайдера (не в Production). Развёртывание — DigitalOcean Kubernetes, отдельный Helm-чарт сервиса (как у Identity); фоновая работа — Quartz-кластер с захватом строк, любое число реплик безопасно.
+.NET 11 (SDK 11.0.100), ASP.NET Core, gRPC, PostgreSQL (EF Core, Npgsql) — как в Identity. Внутренние вызовы — machine identity по общим правилам Identity и Contracts. Снаружи открыты только вебхуки провайдеров, страница возврата после оплаты и тестовая страница fake-провайдера (не в Production). Развёртывание — отдельный Helm-чарт без привязки к провайдеру; фоновая работа — Quartz-кластер с захватом строк, любое число реплик безопасно.
 
 ## Целевая раскладка репозитория
 
@@ -63,7 +61,7 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 | `tests/Billing.Domain.Tests` | Unit-тесты домена; обязательны |
 | `tests/Billing.Application.Tests`, `tests/Billing.Api.Tests` | Тесты сценариев и интеграционные тесты с PostgreSQL (Testcontainers) |
 | `contracts/` | Submodule `Elwark.Contracts` на тег; подключает владелец |
-| `Dockerfile`, `deploy/helm` | Образ и Helm-чарт для DigitalOcean Kubernetes (по образцу Identity) |
+| `Dockerfile`, `deploy/helm` | Образы API и Worker, Helm-чарт сервиса |
 | `.github/workflows/billing.yml` | CI |
 | `docs/PLAN.md` | Этот план |
 
@@ -79,9 +77,9 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 | `proto/elwark/billing/admin/v1/operations_service.proto` | `elwark.billing.admin.v1.OperationsService`: предложения, цены, провайдеры, заказы, ручной возврат | Billing | Backoffice |
 
 - `contracts/` — submodule на опубликованный тег Contracts; C# генерируется при сборке (Grpc.Tools), сгенерированные файлы не коммитятся, сборка не делает `git submodule update --remote`. `git submodule add` и публикацию тега выполняет владелец: агент готовит точные команды и содержимое `.gitmodules` и останавливается .
-- Пока тега нет, допустим локальный путь `../Elwark.Contracts` только для прототипа; этап принимается только на теге.
+- Источник схем для сборки — только `contracts/proto`.
 - AccountId, ошибки и machine identity берутся из общих типов Contracts.
-- Proto Billing выпущены в Contracts v1.0.x (P10); ревью владельца после L0.
+- Proto Billing выпущены в Contracts v1.0.x (P10). Ревью владельца не зависит от выбора провайдера.
 
 ## API
 
@@ -150,28 +148,36 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 
 ### L0. Решения владельца
 
-**Статус на 2026-12-04:** ожидаются решения владельца по шести вопросам ниже. Финансовая политика — часть L0.
+**Принято 2026-12-12 (P07).** Владелец выбрал `FakeProvider` для разработки, тестов и staging. Для приёмки M09B нужны L1, L2, L3 и интеграции L4–L6. L2b и L7 отложены.
 
-Не блокирует L1–L6 (работают на fake). Блокирует L2b и production-оплату. Агент не принимает решения сам, а готовит варианты и задаёт владельцу по одному вопросу.
+Продукт открывает URL из `CreateCheckout` и меняет права по событиям Billing. Выбор провайдера, его SDK, ключи, проверка вебхуков и преобразование ответов остаются внутри Billing. Смена адаптера за `IPaymentProvider` сохраняет контракты приложений, включая значения статусов и смысл событий.
 
-Решить:
+### Условия реальных продаж (отложены до L2b / P45)
+
+По отдельной команде владельца перед подключением провайдера определить следующие условия.
+
 1. Первый провайдер и модель: посредник продаж (берёт налоги и чеки) или прямой эквайринг.
 2. Список стран и валют.
 3. Финансовые записи при удалении аккаунта: что хранится по закону, что обезличивается, что видно после удаления (минимум — в разделе «Решения владельца»).
 4. Чеки: формирует провайдер или Billing.
 5. Цены по странам или только по валютам.
-6. Нужны ли подписки к первому выпуску Fit.
-
-Файлы: этот план (раздел «Решения L0» добавляется по итогам), отметка в ROADMAP (P07).
-Тесты: нет. Команды: нет.
-Приёмка: каждое решение записано здесь; открытые вопросы раздела ниже закрыты или перенесены.
-Зависимости: нет.
 
 ### L1. Каркас
 
-Зависит: P13 (Contracts с proto Billing подключён) и P21 (machine identity Identity); без них допустим каркас на локальном `../Elwark.Contracts` с пометкой «прототип».
+Зависит: P13 (схемы Billing из `contracts/proto`) и P21 (machine identity Identity).
 
-Файлы (создаются):
+**Приёмка 2026-12-12 · P39 [!]**
+
+- [x] Удалён прежний кабинет. Девять проектов в [решении](../Elwark.Billing.slnx), включая четыре тестовых. [Запуск и настройки](../README.md).
+- [x] Подготовлена `InitialSchema` для восьми таблиц Billing и 16 таблиц Quartz 4.10.0. Модель совпадает со snapshot, получены SQL для создания и отката схемы. Независимое ревью схемы и авторизации проведено.
+- [x] API и Worker запрещают тестовый провайдер вне Development и Staging. Проверены ES384, ключи подписи и политики gRPC. Тестовые реализации RPC существуют только в тестах. В Identity есть выдача машинного токена для чеков. Выдачу `billing-admin` предстоит подключить к L6.
+- [x] Подготовлены [CI](../.github/workflows/billing.yml), [образы](../Dockerfile), [Compose](../docker-compose.yml) и [Helm](../deploy/helm/billing/values.yaml). Подмодуль уже подключён, gitlink `3bdabc3` сохранён. Публикация обоих хостов в изолированной копии со схемами этой ревизии прошла. Обновление закрепления относится к P58.
+- [ ] Проверить применение миграции к пустой PostgreSQL, ответ 200 на `/health/ready` и одновременную регистрацию двух Worker. Нужен доступ к Docker.
+- [ ] Подтвердить в CI сборку и запуск образов, версию OpenSSL, Helm, полный формат, онлайн-аудит NuGet и тесты.
+
+На SDK 11.0.100 восстановлены девять проектов по lock-файлам из локального кэша. Сборка Release без предупреждений. VSTest не смог открыть сокет. Прямой запуск xUnit дал 43 успешных теста из 46 (Domain 5/5, Application 4/4, API 32/34, Worker 2/3). Три проверки остановились при создании Testcontainers из-за отказа в доступе к сокету Docker. Проверки `docker compose config --quiet` и `dotnet format whitespace . --folder` прошли. Сверка 122 версий с локальным снимком NuGet от 12 декабря после закрепления `Microsoft.Bcl.Cryptography` 11.0.1 не выявила совпадений. Полные команды для повторного прогона приведены в [README](../README.md#сборка-и-проверки).
+
+Первоначальный состав работ:
 - Удалить старый frontend: `src/`, `public/`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `eslint.config.js`, `tsconfig*.json`, `nginx.conf`, старые `Dockerfile` и `docker-compose.yml`, `README.md` (заменить новым). `.git`, `docs/`, `AGENTS.md`, `CLAUDE.md` не трогать.
 - `Elwark.Billing.slnx`, `global.json` (SDK 11.0.100, `rollForward: disable`), `Directory.Packages.props`, `Directory.Build.props`, `.editorconfig`, `.gitignore`.
 - Слои `src/Billing.{Domain,Application,Infrastructure,Api,Worker}` по разделу «Целевая раскладка»; `Billing.Api` — host (`Program.cs` только композиция, конфигурация, health `/health/live` и `/health/ready`), `Billing.Worker` — Quartz-кластер.
@@ -179,7 +185,7 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 - Machine identity: проверка токена Identity для gRPC и политики `billing.admin`/`billing.viewer` по claim ролей.
 - `tests/Billing.Domain.Tests`, `tests/Billing.Application.Tests` и `tests/Billing.Api.Tests` (Testcontainers PostgreSQL, фабрика приложения).
 - `Dockerfile` (runtime 11), `deploy/helm` (по образцу `Elwark.Identity/deploy/helm`), `docker-compose.yml` (PostgreSQL для локального запуска), `.github/workflows/billing.yml`.
-- `contracts/`: подготовить `.gitmodules` и команды для владельца; `git submodule add` выполняет владелец.
+- `contracts/` уже подключён по P13. Сборка использует `contracts/proto`.
 - Новый `README.md`: запуск одной командой.
 
 Тесты:
@@ -197,7 +203,7 @@ timeout 600 dotnet build Elwark.Billing.slnx
 timeout 900 dotnet test Elwark.Billing.slnx
 timeout 600 docker build -t elwark-billing .
 ```
-Приёмка: старого frontend нет; сборка и тесты зелёные; `/health/ready` отвечает 200 с БД; Production с `Fake.Enabled=true` не стартует; submodule подготовлен и ждёт владельца; CI собирает и тестирует.
+Приёмка: старого frontend нет; сборка и тесты зелёные; `/health/ready` отвечает 200 с БД; Production с `Fake.Enabled=true` не стартует; схемы собираются из подмодуля; CI собирает и тестирует.
 
 ### L2. Каталог и оплата на FakeProvider
 
@@ -224,12 +230,12 @@ timeout 600 docker build -t elwark-billing .
 
 ### L2b. Адаптер настоящего провайдера
 
-Зависит: L0 (провайдер, страны/валюты, чеки), L3 (конвейер событий готов), внешнее условие «платёжный провайдер». Выполняется отдельной командой владельца.
+Отложено до отдельной команды владельца после L3. Сначала согласовать условия реальных продаж и получить доступ к sandbox выбранного провайдера.
 
 Файлы: адаптер `<Provider>Provider` за `IPaymentProvider`, проверка подписи вебхука, нормализация событий, `provider_items`, конфигурация секретов через переменные окружения (значений в репозитории нет), документация подключения.
 Тесты (названия уточняются по провайдеру, форма та же): `Verify_ValidSignature_AcceptsEvent`, `Verify_TamperedBody_Rejects`, `Normalize_PaidEvent_ReturnsPurchaseCompleted`, `Normalize_RefundEvent_ReturnsReversal`, `CreateCheckout_SandboxCredentials_ReturnsHostedUrl` (только с реальными sandbox-ключами, помечено как внешний).
 Команды: `timeout 900 dotnet test tests/Billing.Api.Tests --filter FullyQualifiedName~<Provider>`.
-Приёмка: sandbox-оплата проходит через ту же цепочку, что fake; в Production fake выключен, настоящий включён конфигурацией.
+Приёмка: покупка и возврат в sandbox проходят через ту же цепочку, что у `FakeProvider`, без изменений кода и контрактов продуктов. В Production тестовый адаптер запрещён, настоящий включён конфигурацией.
 
 ### L3. Вебхуки, заказы, доставка событий, возвраты
 
@@ -268,7 +274,7 @@ timeout 600 docker build -t elwark-billing .
 
 ### L4. Folio (этап S9)
 
-Зависит: L0–L3 (на fake), P24 (Folio S1–S4 готовы), выпуск Contracts с proto Billing. Реализуется в Folio по [S9 задачи 07](../../Elwark.Folio/docs/tasks/07-server-refactoring.md); Billing-сторона этапа — проверка совместимости.
+Зависит: L3 с `FakeProvider`, P30 (сайт Folio), выпуск Contracts с proto Billing. Реализуется в Folio по [S9 задачи 07](../../Elwark.Folio/docs/tasks/07-server-refactoring.md). Billing проверяет совместимость.
 
 Файлы Billing: сид SKU Folio для локального и staging окружений, сценарий сквозной проверки в README; `ProductEndpoints` в конфигурации (адрес `BillingEventsService` Folio).
 Тесты: `Deliver_FolioEndpointConfigured_UsesConfiguredAddress`; сквозная проверка со стороны Folio — в тестах S9 (выдача по `PurchaseCompleted`, отзыв по `PurchaseReversed`, идемпотентность по `billing_order_id`).
@@ -313,7 +319,7 @@ timeout 600 docker build -t elwark-billing .
 
 ### L7. Fit (позже)
 
-Зависит: решение L0 о подписках и появление платных тарифов Fit ([спецификация Fit](../../Elwark.Fit/docs/01-product-spec.md): сейчас платные тарифы исключены). Не входит в очередь до этого решения.
+Зависит: P41, P50, решение владельца о подписках и появление платных тарифов Fit ([спецификация Fit](../../Elwark.Fit/docs/01-product-spec.md): сейчас платные тарифы исключены). Не входит в очередь до этого решения.
 Файлы: подписки (`subscriptions`, события `SubscriptionRenewed`/`SubscriptionEnded`, `CancelSubscription`), сиды SKU Fit.
 Тесты (набросок): `Renew_ActiveSubscription_ProducesSubscriptionRenewed`, `Cancel_ActiveSubscription_ProducesSubscriptionEnded`, `Cancel_ForeignAccount_ReturnsNotFound`.
 Приёмка: уточняется после решения.
@@ -323,14 +329,14 @@ timeout 600 docker build -t elwark-billing .
 Решение владельца 2026-12-03: до выпуска поднять защиту стабильными средствами. Общие правила — [криптографический профиль Elwark](../../Elwark.Contracts/docs/CRYPTO-PROFILE.md). Задачи выполняются вместе с указанными этапами и входят в их приёмку.
 
 - [ ] **SEC-L1 (с L1).** Пакеты — последние стабильные версии для net11.0 (V1); образ — Linux с OpenSSL 3.5 и новее (T2), тег и `openssl version` — в отчёт.
-- [ ] **SEC-L2 (с L1).** Machine-токены и токены сотрудников Identity принимаются только с `ES384`; токен с другим алгоритмом отклоняется (тест).
-- [ ] **SEC-L3 (с L1).** gRPC-клиенты не отключают проверку сертификата (T3).
+- [x] **SEC-L2 (с L1).** Machine-токены и токены сотрудников Identity принимаются только с `ES384`; токен с другим алгоритмом отклоняется (тест).
+- [x] **SEC-L3 (с L1).** В коде нет отключения проверки сертификатов. Исходящий клиент доставки событий появится в L3, где проверку T3 нужно повторить.
 - [ ] **SEC-L4 (с L2b и L3).** Подпись вебхуков проверяется алгоритмом провайдера; секреты провайдеров — только в окружении (K1); если Billing хранит секреты, шифрование — AES-256-GCM (A2).
 - [ ] **SEC-L5 (со staging).** Внешний домен (страница возврата, вебхуки) договаривается по TLS 1.3 (T1); результат — в отчёт.
 
 ## Открытые вопросы
 
-Решаются на L0 (см. этап). До решения: провайдер и модель, страны и валюты, судьба финансовых записей при `AccountDeleted` (минимум зафиксирован выше), формирование чеков, цены по странам или валютам, подписки к первому выпуску Fit.
+Условия реальных продаж отложены до L2b, вопрос о подписках Fit — до L7. Оба этапа выполняются отдельно от интеграции с `FakeProvider`.
 
 ## Бренд
 

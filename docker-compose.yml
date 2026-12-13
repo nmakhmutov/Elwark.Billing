@@ -1,20 +1,83 @@
-name: account
+name: elwark-billing
 
-networks:
-  elwark_network:
-    external: true
+x-environment: &environment
+  DOTNET_ENVIRONMENT: Development
+  ConnectionStrings__Billing: Host=/var/run/postgresql;Database=billing;Username=billing
+  Billing__Identity__Authority: ${BILLING_IDENTITY_AUTHORITY:-https://host.docker.internal:5001}
+  Billing__Providers__Fake__Enabled: "true"
+
+x-host: &host
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  volumes:
+    - socket:/var/run/postgresql:ro
+  healthcheck:
+    test:
+      - CMD
+      - bash
+      - -ec
+      - |
+        exec 3<>/dev/tcp/127.0.0.1/8080
+        printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+        head -n 1 <&3 | grep -q ' 200 '
+    interval: 3s
+    timeout: 5s
+    retries: 20
 
 services:
-  account.web:
-    image: elwark/account/web:${TAG:-latest}
-    container_name: "elwark_account_web"
+  postgres:
+    image: postgres:18
+    network_mode: none
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_USER: billing
+      POSTGRES_DB: billing
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - data:/var/lib/postgresql
+      - socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q '^postgres$' /proc/1/comm && pg_isready -U billing -d billing"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: elwark-billing-api:local
     build:
       context: .
-    deploy:
-      resources:
-        limits:
-          memory: 128M
+      target: api
+    command: ["--migrate-database"]
+    environment: *environment
+    volumes:
+      - socket:/var/run/postgresql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *host
+    image: elwark-billing-api:local
+    pull_policy: never
+    environment:
+      <<: *environment
+      Kestrel__Endpoints__Health__Url: http://*:8080
+      Kestrel__Endpoints__Grpc__Url: http://*:8081
+      Kestrel__Endpoints__Grpc__Protocols: Http2
     ports:
-      - "5005:80"
-    networks:
-      - elwark_network
+      - "127.0.0.1:5080:8080"
+      - "127.0.0.1:5081:8081"
+
+  worker:
+    <<: *host
+    build:
+      context: .
+      target: worker
+    environment: *environment
+    ports:
+      - "127.0.0.1:5082:8080"
+
+volumes:
+  data:
+  socket:

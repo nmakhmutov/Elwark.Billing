@@ -1,0 +1,74 @@
+{{- range $component := list "api" "worker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+spec:
+  replicas: {{ index $.Values.replicas $component }}
+  selector:
+    matchLabels: &labels
+      app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ $component }}
+          image: {{ required "Container image is required" (index $.Values.image $component) | quote }}
+          securityContext:
+            {{- include "billing.security" . | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          ports:
+            - name: health
+              containerPort: 8080
+            {{- if eq $component "api" }}
+            - name: grpc
+              containerPort: 8081
+            {{- end }}
+          env:
+            {{- $env := dict "values" $.Values "secret" $.Values.connectionSecret }}
+            {{- include "billing.environment" $env | nindent 12 }}
+            - name: Kestrel__Endpoints__Health__Url
+              value: http://*:8080
+            {{- if eq $component "api" }}
+            - name: Kestrel__Endpoints__Grpc__Url
+              value: https://*:8081
+            - name: Kestrel__Endpoints__Grpc__Protocols
+              value: Http2
+            - name: Kestrel__Endpoints__Grpc__SslProtocols__0
+              value: Tls13
+            - name: Kestrel__Endpoints__Grpc__Certificate__Path
+              value: /tls/tls.crt
+            - name: Kestrel__Endpoints__Grpc__Certificate__KeyPath
+              value: /tls/tls.key
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            timeoutSeconds: 6
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if eq $component "api" }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if eq $component "api" }}
+        - name: tls
+          secret:
+            secretName: {{ required "tlsSecret is required" $.Values.tlsSecret | quote }}
+        {{- end }}
+{{- end }}

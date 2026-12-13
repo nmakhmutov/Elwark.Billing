@@ -1,0 +1,48 @@
+name: contracts-pin
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths:
+      - '.gitmodules'
+      - 'contracts'
+      - '.github/workflows/contracts-pin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts-pin:
+    name: Check contracts pin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Verify contracts gitlink and published release
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(timeout 30 git -C contracts rev-parse HEAD)
+          gitlink=$(timeout 30 git ls-tree --format='%(objectmode) %(objectname)' HEAD -- contracts)
+          [[ "$gitlink" == "160000 $head" ]] || { echo '::error::contracts HEAD differs from the gitlink'; exit 1; }
+          changes=$(timeout 30 git -C contracts status --porcelain --untracked-files=all --ignore-submodules=none)
+          [[ -z "$changes" ]] || { echo '::error::contracts has local changes'; exit 1; }
+
+          version=$(<contracts/VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo '::error::Invalid contracts/VERSION'; exit 1; }
+          ref="refs/tags/v$version"
+          upstream=https://github.com/nmakhmutov/Elwark.Contracts.git
+          refs=$(timeout 120 git ls-remote --exit-code --tags "$upstream" "$ref" "$ref^{}")
+          commit=$(timeout 10 awk -v ref="$ref" '
+            $2 == ref { direct = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print peeled ? peeled : direct }
+          ' <<< "$refs")
+          [[ "$head" == "$commit" ]] || { echo "::error::contracts HEAD differs from published v$version"; exit 1; }
+          echo "contracts is pinned to v$version ($head)"

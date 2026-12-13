@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Billing.Infrastructure/Billing.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Billing.Api.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Serilog.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup Label="Protobuf">
+    <Protobuf Include="../../contracts/proto/elwark/common/v1/types.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="None" />
+    <Protobuf Include="../../contracts/proto/elwark/billing/v1/checkout_service.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="Both" />
+    <Protobuf Include="../../contracts/proto/elwark/billing/v1/receipts_service.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="Both" />
+    <Protobuf Include="../../contracts/proto/elwark/billing/admin/v1/operations_service.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="Both" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+environment: Production
+fakeEnabled: false
+image:
+  api: ""
+  worker: ""
+identityAuthority: ""
+connectionSecret: ""
+migrationSecret: ""
+tlsSecret: ""
+replicas:
+  api: 2
+  worker: 2
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    memory: 512Mi

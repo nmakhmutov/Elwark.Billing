@@ -1,0 +1,59 @@
+name: Billing CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  billing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+      - run: timeout 300 dotnet restore Elwark.Billing.slnx --locked-mode
+      - run: timeout 300 dotnet list Elwark.Billing.slnx package --vulnerable --include-transitive --no-restore
+      - run: timeout 600 dotnet format Elwark.Billing.slnx --no-restore --verify-no-changes
+      - run: timeout 600 dotnet build Elwark.Billing.slnx -c Release --no-restore
+      - run: timeout 900 dotnet test Elwark.Billing.slnx -c Release --no-build --blame-hang-timeout 5m
+      - uses: azure/setup-helm@v5.1.0
+        with:
+          version: v3.19.0
+      - name: Check deployment templates
+        run: |
+          chart=deploy/helm/billing
+          inputs=(
+            --set-string image.api=example.invalid/billing-api:ci
+            --set-string image.worker=example.invalid/billing-worker:ci
+            --set-string identityAuthority=https://identity.example.invalid
+            --set-string connectionSecret=billing-db
+            --set-string migrationSecret=billing-migrate
+            --set-string tlsSecret=billing-tls
+          )
+          timeout 60 helm lint --strict "$chart" "${inputs[@]}"
+          timeout 60 helm template billing "$chart" "${inputs[@]}" >/dev/null
+          timeout 60 helm template billing "$chart" "${inputs[@]}" --set environment=Staging,fakeEnabled=true >/dev/null
+          if timeout 60 helm template billing "$chart" "${inputs[@]}" --set fakeEnabled=true >/dev/null; then
+            exit 1
+          fi
+      - run: timeout 900 docker compose up --build --wait --wait-timeout 120
+      - name: Verify runtime images and readiness
+        run: |
+          for service in api worker; do
+            version=$(timeout 30 docker compose exec -T "$service" openssl version)
+            printf '%s — %s\n' "$service" "$version" | tee -a "$GITHUB_STEP_SUMMARY"
+            read -r implementation number _ <<< "$version"
+            [[ "$implementation" == OpenSSL ]]
+            dpkg --compare-versions "$number" ge 3.5
+          done
+          for port in 5080 5082; do
+            timeout 15 curl -fsS "http://127.0.0.1:$port/health/ready"
+          done
+      - if: always()
+        run: timeout 120 docker compose down --volumes
