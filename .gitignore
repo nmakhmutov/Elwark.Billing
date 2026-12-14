@@ -16,3 +16,4 @@ TestResults/
 *.log
 node_modules/
 dist/
+packages.lock.json

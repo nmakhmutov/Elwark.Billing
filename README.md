@@ -34,7 +34,7 @@ API принимает подписанные ES384 токены доступа 
 Нужны SDK 11.0.100 и Docker для Testcontainers. Проекты используют только схемы из текущего подмодуля `contracts/`.
 
 ```sh
-timeout 300 dotnet restore Elwark.Billing.slnx --locked-mode
+timeout 300 dotnet restore Elwark.Billing.slnx
 timeout 600 dotnet build Elwark.Billing.slnx -c Release --no-restore
 timeout 900 dotnet test Elwark.Billing.slnx -c Release --no-build
 timeout 600 dotnet format Elwark.Billing.slnx --no-restore --verify-no-changes

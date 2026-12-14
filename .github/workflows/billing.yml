@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-dotnet@v6.1.0
         with:
           global-json-file: global.json
-      - run: timeout 300 dotnet restore Elwark.Billing.slnx --locked-mode
+      - run: timeout 300 dotnet restore Elwark.Billing.slnx
       - run: timeout 300 dotnet list Elwark.Billing.slnx package --vulnerable --include-transitive --no-restore
       - run: timeout 600 dotnet format Elwark.Billing.slnx --no-restore --verify-no-changes
       - run: timeout 600 dotnet build Elwark.Billing.slnx -c Release --no-restore

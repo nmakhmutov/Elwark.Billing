@@ -6,7 +6,6 @@
 !contracts/proto/**/*.proto
 !src/**/*.cs
 !src/**/*.csproj
-!src/**/packages.lock.json
 !src/**/appsettings.json
 !src/**/*.sql
 **/bin/**

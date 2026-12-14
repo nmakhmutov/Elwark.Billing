@@ -41,12 +41,14 @@ that breaks it is not done, whatever its tests say.
   and map the outcome. `Program.cs` only composes registration and pipeline extensions.
 - **Wire mapping at the edge.** Proto ↔ domain conversions live in a `partial class` of the generated message
   (`static Message From(T)`, `T ToDomain()`, `TryToDomain()`); invalid wire values become INVALID_ARGUMENT there.
-- **Persistence.** One `DbContext` owns the model; one entity configuration per file; `snake_case` names through
-  `UseSnakeCaseNamingConvention`, checked by a model test; enums stored with explicit numeric values; one current
-  initial migration, regenerated with the model, never hand-edited except for documented `migrationBuilder.Sql` blocks.
-  Queries and bulk changes go through EF Core (LINQ, `ExecuteUpdate`, `ExecuteDelete`); raw SQL is kept to the minimum,
-  only for PostgreSQL features EF Core cannot express (advisory locks, `FOR UPDATE`/`SKIP LOCKED`, `ON CONFLICT`), and
-  lives in `RawSql.cs`.
+- **Persistence.** One `DbContext` owns the model; one entity configuration per file; every mapped property states
+  `IsRequired(true)` or `IsRequired(false)` in its configuration; `snake_case` names through
+  `UseSnakeCaseNamingConvention`; both are checked by model tests; enums stored with explicit numeric values; one
+  current initial migration, regenerated with the model, never hand-edited except for documented `migrationBuilder.Sql`
+  blocks. Queries and bulk changes go through EF Core (LINQ, `ExecuteUpdate`, `ExecuteDelete`). Row locks (`FOR UPDATE`,
+  `FOR SHARE`, `SKIP LOCKED`) are LINQ queries marked with `TagWith` and completed by the one `RowLockInterceptor`
+  (`DbCommandInterceptor`). Raw SQL is kept to the minimum, only for what EF Core cannot express (advisory locks,
+  `ON CONFLICT`, session settings), and lives in `RawSql.cs`.
 - **Background work** runs in a Worker host on one Quartz.NET scheduler with a RAM job store. The Worker has no
   database, provider or Infrastructure access: each job calls the Api's internal maintenance gRPC service, and the Api
   sends the command. Commands are idempotent and claim their rows (`FOR UPDATE SKIP LOCKED`), so Api replicas are safe;
@@ -93,7 +95,8 @@ that breaks it is not done, whatever its tests say.
   otherwise one per line with `(` ending the first line and `)` on its own line. Lines ≤ 120 characters. `using
   System.*` first. Handlers read `request.X` directly, never deconstruct the request.
 - Central package versions in `Directory.Packages.props`; check `dotnet list package --vulnerable
-  --include-transitive` after any package change.
+  --include-transitive` after any package change. No NuGet lock files: `RestorePackagesWithLockFile` stays off,
+  `packages.lock.json` is ignored by git and never committed.
 
 ### Tests
 
