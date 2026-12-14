@@ -96,7 +96,8 @@ that breaks it is not done, whatever its tests say.
 - Validate untrusted input once at the boundary; inside, trust non-nullable contracts and do not repeat guards.
 - Format LINQ vertically, one operator per line. Parameter and argument lists stay on one line up to 120 characters,
   otherwise one per line with `(` ending the first line and `)` on its own line. Lines ≤ 120 characters. `using
-  System.*` first. Handlers read `request.X` directly, never deconstruct the request.
+  System.*` first. A handler's parameter is named `command` or `query` after its request type; handlers read
+  `command.X`/`query.X` directly and never deconstruct it.
 - Central package versions in `Directory.Packages.props`; check `dotnet list package --vulnerable
   --include-transitive` after any package change. No NuGet lock files: `RestorePackagesWithLockFile` stays off,
   `packages.lock.json` is ignored by git and never committed.
