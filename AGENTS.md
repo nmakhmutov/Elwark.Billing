@@ -20,7 +20,8 @@ that breaks it is not done, whatever its tests say.
   the aggregate sets revisions, timestamps, flags or child rows.
 - **Value objects and typed IDs.** Every validated value is an immutable value object; every identifier is a strongly
   typed ID (`Meziantou.Framework.StronglyTypedId`). Raw `string`, `Guid` or `long` never cross a domain boundary. New
-  GUIDs are UUIDv7 from the injected clock; time comes from the injected `TimeProvider`.
+  GUIDs are UUIDv7 from the injected clock; time comes from the injected `TimeProvider` through its `clock.UtcNow` and
+  `clock.NewGuid()` extensions; `GetUtcNow()` is called only inside them.
 - **One aggregate per transaction.** A command loads the aggregate, calls its methods and saves it. The root carries
   the concurrency token and the domain events; persistence writes the events to the outbox in the same transaction.
 - **Locking.** The root's `xmin` row version is always the concurrency token. A command whose invariant depends on
@@ -69,7 +70,11 @@ that breaks it is not done, whatever its tests say.
   records, primary constructors, pattern matching, unions and `closed` hierarchies for closed sets of outcomes.
 - Extension members only at module boundaries: an outer layer extends a Domain or library type with an operation it
   needs often. Behavior of a type declared in the same project is a member of that type. Use generated members
-  (`XxxId.TryParse`) instead of parallel helpers.
+  (`XxxId.TryParse`) instead of parallel helpers. No static helper classes: an operation on a type is its member or
+  an extension member; a static class only hosts `extension` blocks, `[LoggerMessage]` methods or constants.
+- Value objects and typed IDs travel as themselves. Their `.Value` is read only inside the type and in edge
+  serializers (EF value converters, wire mapping, `RawSql` parameters); everywhere else pass, compare and log the
+  value object, never the primitive it wraps.
 - **Interfaces declare, classes implement.** No default interface members, static interface methods with bodies or
   any other code in an interface. Shared behavior goes interface → abstract base class → concrete class.
 - Await into a local before branching on it: `var result = await store.TryExecuteAsync(...);`, then
