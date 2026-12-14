@@ -31,8 +31,11 @@ that breaks it is not done, whatever its tests say.
 - **Outcomes, not exceptions, for expected cases.** Not found, conflict, stale revision, already done, forbidden are
   values of a closed union returned by the handler. `DomainException` (closed, with a stable `Code`; one subclass per
   aggregate) is only for broken invariants.
-- **Ports in Application, adapters in Infrastructure.** `I*Store` per aggregate root, `I*Reader` for read models,
-  provider ports for external systems. Interfaces are small and shaped by the caller.
+- **Ports in Application, adapters in Infrastructure.** Four kinds, no other port suffixes (`Store`, `Transaction`):
+  `I{Root}Repository` per aggregate root and `I{Name}Repository` for every other write (rows without invariants, bulk
+  `ExecuteUpdate`/`ExecuteDelete`); one `IUnitOfWork` runs a command's step in a transaction and commits the root with
+  its events; `I*Reader` for read models; ports to external systems are named by capability (`*Signer`, `*Verifier`,
+  `*Storage`). The adapter, not the port, picks the lock. Interfaces are small and shaped by the caller.
 - **CQRS through source-generated Mediator.** One folder per scenario; the `*Command`/`*Query` record and its handler
   live in one file, the validator (if any) and the result union next to it in the same folder; validation by
   FluentValidation behaviors. Handlers call ports directly, never `ISender` from a handler. Reads are `AsNoTracking`
@@ -79,7 +82,7 @@ that breaks it is not done, whatever its tests say.
   value object, never the primitive it wraps.
 - **Interfaces declare, classes implement.** No default interface members, static interface methods with bodies or
   any other code in an interface. Shared behavior goes interface → abstract base class → concrete class.
-- Await into a local before branching on it: `var result = await store.TryExecuteAsync(...);`, then
+- Await into a local before branching on it: `var result = await unitOfWork.TryExecuteAsync(...);`, then
   `return result switch { ... };`; never `switch` or `return` directly on an awaited call.
 - A result or failure union is one closed type with nested `sealed record` cases and static factories that
   carry the code (`Failure.AccountNotFound()`); no separate code-constant classes. Exceptions stay one subclass
