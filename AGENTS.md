@@ -23,6 +23,10 @@ that breaks it is not done, whatever its tests say.
   GUIDs are UUIDv7 from the injected clock; time comes from the injected `TimeProvider`.
 - **One aggregate per transaction.** A command loads the aggregate, calls its methods and saves it. The root carries
   the concurrency token and the domain events; persistence writes the events to the outbox in the same transaction.
+- **Locking.** The root's `xmin` row version is always the concurrency token. A command whose invariant depends on
+  child rows under contention (seats, one active item per key) loads the root `FOR UPDATE`; other aggregates it only
+  reads are taken `FOR SHARE` without tracking; advisory locks (`AdvisoryLockKey`) only serialize first creation by a
+  natural key. Lock order is fixed per repository and documented next to `AdvisoryLockKey`.
 - **Outcomes, not exceptions, for expected cases.** Not found, conflict, stale revision, already done, forbidden are
   values of a closed union returned by the handler. `DomainException` (closed, with a stable `Code`; one subclass per
   aggregate) is only for broken invariants.
@@ -36,13 +40,19 @@ that breaks it is not done, whatever its tests say.
   and map the outcome. `Program.cs` only composes registration and pipeline extensions.
 - **Wire mapping at the edge.** Proto ↔ domain conversions live in a `partial class` of the generated message
   (`static Message From(T)`, `T ToDomain()`, `TryToDomain()`); invalid wire values become INVALID_ARGUMENT there.
-- **Persistence.** One `DbContext` owns the model; one entity configuration per file; explicit `snake_case` column
-  names; enums stored with explicit numeric values; one current initial migration, regenerated with the model, never
-  hand-edited except for documented `migrationBuilder.Sql` blocks. Queries and bulk changes go through EF Core
-  (LINQ, `ExecuteUpdate`, `ExecuteDelete`); raw SQL is kept to the minimum, only for PostgreSQL features EF Core
-  cannot express (advisory locks, `FOR UPDATE`/`SKIP LOCKED`, `ON CONFLICT`), and lives in `RawSql.cs`.
-- **Background work** runs on Quartz.NET with a PostgreSQL cluster store; every job is idempotent and claims its rows
-  (`FOR UPDATE SKIP LOCKED`), so any number of replicas is safe.
+- **Persistence.** One `DbContext` owns the model; one entity configuration per file; `snake_case` names through
+  `UseSnakeCaseNamingConvention`, checked by a model test; enums stored with explicit numeric values; one current
+  initial migration, regenerated with the model, never hand-edited except for documented `migrationBuilder.Sql` blocks.
+  Queries and bulk changes go through EF Core (LINQ, `ExecuteUpdate`, `ExecuteDelete`); raw SQL is kept to the minimum,
+  only for PostgreSQL features EF Core cannot express (advisory locks, `FOR UPDATE`/`SKIP LOCKED`, `ON CONFLICT`), and
+  lives in `RawSql.cs`.
+- **Background work** runs in a Worker host on one Quartz.NET scheduler with a RAM job store. The Worker has no
+  database, provider or Infrastructure access: each job calls the Api's internal maintenance gRPC service, and the Api
+  sends the command. Commands are idempotent and claim their rows (`FOR UPDATE SKIP LOCKED`), so Api replicas are safe;
+  the Worker runs one replica with the `Recreate` strategy.
+- **Ports.** A host listens on one public HTTP port, the only one routed through Ingress, and one internal gRPC port
+  that serves every gRPC service (maintenance, admin, integration) and is never exposed to the internet. Every gRPC
+  call carries an Identity token checked by `[Authorize]` policies; no per-service ports.
 - **Framework first.** Use the built-in ASP.NET Core, EF Core, Grpc and BCL feature before writing infrastructure:
   `[Authorize]` and policies, Request Timeouts, request size metadata, Output Caching, options binding and
   validation, `IExceptionHandler`, `Base64Url`, `HybridCache`. No side channels through `UserState` or
@@ -66,7 +76,9 @@ that breaks it is not done, whatever its tests say.
   `return result switch { ... };`; never `switch` or `return` directly on an awaited call.
 - A result or failure union is one closed type with nested `sealed record` cases and static factories that
   carry the code (`Failure.AccountNotFound()`); no separate code-constant classes. Exceptions stay one subclass
-  per aggregate.
+  per aggregate. Codes use the format of the protocol that carries them: `SCREAMING_SNAKE` in gRPC `ErrorDetail`
+  (as published in Elwark.Contracts), `kebab-case` in HTTP ProblemDetails `code`; `DomainException.Code` is
+  `nameof` of its factory and is mapped at the edge.
 - A local collection is `var items = new List<Item>();` (with a comparer in the constructor when needed), never
   `List<Item> items = [];`. Collection expressions are for fields, properties, arguments and return values.
 - Logging: `ILogger<T>` injected as the **last** constructor parameter (new dependencies go above it);
