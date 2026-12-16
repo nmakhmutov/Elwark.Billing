@@ -1,3 +1,4 @@
+using Billing.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -20,7 +21,7 @@ public sealed class StartupTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Billing:Providers:Fake:Enabled"] = "true",
-            ["ConnectionStrings:Billing"] = "Host=127.0.0.1;Database=billing"
+            [BillingConfiguration.ConnectionStringKey] = "Host=127.0.0.1;Database=billing"
         });
         builder.AddBillingWorker();
 

@@ -12,11 +12,11 @@
   value: {{ $values.fakeEnabled | quote }}
 - name: Billing__Identity__Authority
   value: {{ required "identityAuthority is required" $values.identityAuthority | quote }}
-- name: ConnectionStrings__Billing
+- name: ConnectionStrings__PostgreSQL
   valueFrom:
     secretKeyRef:
       name: {{ required "Database secret is required" .secret | quote }}
-      key: ConnectionStrings__Billing
+      key: ConnectionStrings__PostgreSQL
 {{- end }}
 
 {{- define "billing.security" -}}

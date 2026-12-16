@@ -1,3 +1,4 @@
+using Billing.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -15,7 +16,7 @@ internal sealed class BillingFactory(
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.UseEnvironment(environment)
-            .UseSetting("ConnectionStrings:Billing", connectionString)
+            .UseSetting(BillingConfiguration.ConnectionStringKey, connectionString)
             .UseSetting("Billing:Identity:Authority", authority)
             .UseSetting("Billing:Providers:Fake:Enabled", fake.ToString());
 }

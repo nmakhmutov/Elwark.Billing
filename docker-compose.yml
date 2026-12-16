@@ -2,7 +2,7 @@ name: elwark-billing
 
 x-environment: &environment
   DOTNET_ENVIRONMENT: Development
-  ConnectionStrings__Billing: Host=/var/run/postgresql;Database=billing;Username=billing
+  ConnectionStrings__PostgreSQL: Host=/var/run/postgresql;Database=billing;Username=billing
   Billing__Identity__Authority: ${BILLING_IDENTITY_AUTHORITY:-https://host.docker.internal:5001}
   Billing__Providers__Fake__Enabled: "true"
 

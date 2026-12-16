@@ -34,6 +34,6 @@ public sealed class WorkerTests(PostgresFixture database) : IClassFixture<Postgr
     private sealed class WorkerFactory(string connectionString) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-            builder.UseSetting("ConnectionStrings:Billing", connectionString);
+            builder.UseSetting(BillingConfiguration.ConnectionStringKey, connectionString);
     }
 }

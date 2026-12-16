@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Billing.Api.Hosting;
+using Billing.Infrastructure;
 using Elwark.Contracts.Billing.Admin.V1;
 using Elwark.Contracts.Billing.V1;
 using Grpc.Core;
@@ -25,7 +26,7 @@ public sealed class GrpcHost : IAsyncLifetime
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Configuration["ConnectionStrings:Billing"] = BillingFactory.UnavailableDatabase;
+        builder.Configuration[BillingConfiguration.ConnectionStringKey] = BillingFactory.UnavailableDatabase;
         builder.Configuration["Billing:Identity:Authority"] = BillingFactory.Issuer;
         builder.AddBillingApi();
         builder.Services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

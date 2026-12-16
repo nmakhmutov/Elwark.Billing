@@ -5,6 +5,9 @@ namespace Billing.Infrastructure;
 
 public static class BillingConfiguration
 {
+    public const string ConnectionStringName = "PostgreSQL";
+    public const string ConnectionStringKey = "ConnectionStrings:" + ConnectionStringName;
+
     extension(IHostApplicationBuilder builder)
     {
         public string GetBillingConnection()
@@ -16,9 +19,9 @@ public static class BillingConfiguration
             if (fakeEnabled && !builder.Environment.IsDevelopment() && !builder.Environment.IsStaging())
                 throw new InvalidOperationException("FakeProvider is only allowed in Development and Staging.");
 
-            var connection = builder.Configuration.GetConnectionString("Billing");
+            var connection = builder.Configuration.GetConnectionString(ConnectionStringName);
             if (string.IsNullOrWhiteSpace(connection))
-                throw new InvalidOperationException("ConnectionStrings:Billing is required.");
+                throw new InvalidOperationException($"{ConnectionStringKey} is required.");
 
             return connection;
         }

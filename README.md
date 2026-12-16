@@ -23,7 +23,7 @@ Compose запускает PostgreSQL 18, применяет миграцию о
 
 | Переменная | Назначение |
 |---|---|
-| `ConnectionStrings__Billing` | Строка подключения Npgsql для текущего процесса |
+| `ConnectionStrings__PostgreSQL` | Строка подключения Npgsql для текущего процесса |
 | `Billing__Identity__Authority` | HTTPS-адрес издателя токенов. Для Compose задаётся через `BILLING_IDENTITY_AUTHORITY`, по умолчанию `https://host.docker.internal:5001` |
 | `Billing__Providers__Fake__Enabled` | По умолчанию выключено. Значение `true` допускается только в Development и Staging. В локальном Compose включено |
 
@@ -47,6 +47,6 @@ timeout 300 dotnet list Elwark.Billing.slnx package --vulnerable --include-trans
 
 В [Dockerfile](Dockerfile) есть цели `api` и `worker`. [Helm-чарт](deploy/helm/billing/values.yaml) принимает полные имена образов с тегами в `image.api` и `image.worker`, адрес `identityAuthority` и имена заранее созданных Kubernetes Secrets.
 
-- `connectionSecret` и `migrationSecret` содержат ключ `ConnectionStrings__Billing` для процессов сервиса и задания миграции соответственно. Права на изменение схемы нужны заданию миграции.
+- `connectionSecret` и `migrationSecret` содержат ключ `ConnectionStrings__PostgreSQL` для процессов сервиса и задания миграции соответственно. Права на изменение схемы нужны заданию миграции.
 - `tlsSecret` содержит `tls.crt` и `tls.key` для внутреннего gRPC.
 - По умолчанию выбрано окружение Production. Для тестовой конфигурации используйте `environment=Staging` и `fakeEnabled=true`.

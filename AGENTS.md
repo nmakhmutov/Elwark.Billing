@@ -54,6 +54,9 @@ that breaks it is not done, whatever its tests say.
   `FOR SHARE`, `SKIP LOCKED`) are LINQ queries marked with `TagWith` and completed by the one `RowLockInterceptor`
   (`DbCommandInterceptor`). Raw SQL is kept to the minimum, only for what EF Core cannot express (advisory locks,
   `ON CONFLICT`, session settings), and lives in `RawSql.cs`.
+- **Database connection.** One Npgsql connection string `ConnectionStrings:PostgreSQL` (environment
+  `ConnectionStrings__PostgreSQL`) for every host and the migrator; no per-field database options. Helm assembles it
+  from the database secrets.
 - **Background work** runs in a Worker host on one Quartz.NET scheduler with a RAM job store. The Worker has no
   database, provider or Infrastructure access: each job calls the Api's internal maintenance gRPC service, and the Api
   sends the command. Commands are idempotent and claim their rows (`FOR UPDATE SKIP LOCKED`), so Api replicas are safe;
