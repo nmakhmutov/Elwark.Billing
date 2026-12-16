@@ -23,7 +23,9 @@ that breaks it is not done, whatever its tests say.
   GUIDs are UUIDv7 from the injected clock; time comes from the injected `TimeProvider` through its `clock.UtcNow` and
   `clock.NewGuid()` extensions; `GetUtcNow()` is called only inside them.
 - **One aggregate per transaction.** A command loads the aggregate, calls its methods and saves it. The root carries
-  the concurrency token and the domain events; persistence writes the events to the outbox in the same transaction.
+  the concurrency token. Domain events and an outbox exist only in a service whose events have a consumer in another
+  service (today Identity and Billing): there the root raises them and persistence writes them to the outbox in the
+  same transaction; a service without such a consumer raises no domain events and has no outbox.
 - **Locking.** The root's `xmin` row version is always the concurrency token. A command whose invariant depends on
   child rows under contention (seats, one active item per key) loads the root `FOR UPDATE`; other aggregates it only
   reads are taken `FOR SHARE` without tracking; advisory locks (`AdvisoryLockKey`) only serialize first creation by a
@@ -34,8 +36,8 @@ that breaks it is not done, whatever its tests say.
 - **Ports in Application, adapters in Infrastructure.** Four kinds, no other port suffixes (`Store`, `Transaction`):
   `I{Root}Repository` per aggregate root and `I{Name}Repository` for every other write (rows without invariants, bulk
   `ExecuteUpdate`/`ExecuteDelete`); one `IUnitOfWork` runs a command's step in a transaction and commits the root with
-  its events; `I*Reader` for read models; ports to external systems are named by capability (`*Signer`, `*Verifier`,
-  `*Storage`). The adapter, not the port, picks the lock. Interfaces are small and shaped by the caller.
+  its events, if any; `I*Reader` for read models; ports to external systems are named by capability (`*Signer`,
+  `*Verifier`, `*Storage`). The adapter, not the port, picks the lock. Interfaces are small and shaped by the caller.
 - **CQRS through source-generated Mediator.** One folder per scenario; the `*Command`/`*Query` record and its handler
   live in one file, the validator (if any) and the result union next to it in the same folder; validation by
   FluentValidation behaviors. Handlers call ports directly, never `ISender` from a handler. Reads are `AsNoTracking`
