@@ -49,8 +49,9 @@ that breaks it is not done, whatever its tests say.
 - **Persistence.** One `DbContext` owns the model; one entity configuration per file; every mapped property states
   `IsRequired(true)` or `IsRequired(false)` in its configuration; `snake_case` names through
   `UseSnakeCaseNamingConvention`; both are checked by model tests; enums stored with explicit numeric values; one
-  current initial migration, regenerated with the model, never hand-edited except for documented `migrationBuilder.Sql`
-  blocks. Queries and bulk changes go through EF Core (LINQ, `ExecuteUpdate`, `ExecuteDelete`). Row locks (`FOR UPDATE`,
+  current initial migration, regenerated with the model by `dotnet ef migrations add` and kept under the file and class
+  names EF generates (timestamp prefix), never hand-edited except for documented `migrationBuilder.Sql` blocks.
+  Queries and bulk changes go through EF Core (LINQ, `ExecuteUpdate`, `ExecuteDelete`). Row locks (`FOR UPDATE`,
   `FOR SHARE`, `SKIP LOCKED`) are LINQ queries marked with `TagWith` and completed by the one `RowLockInterceptor`
   (`DbCommandInterceptor`). Raw SQL is kept to the minimum, only for what EF Core cannot express (advisory locks,
   `ON CONFLICT`, session settings), and lives in `RawSql.cs`.
