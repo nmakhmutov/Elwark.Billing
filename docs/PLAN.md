@@ -2,7 +2,7 @@
 
 До явной отмены владельцем действует одна актуальная начальная EF-схема для пустой БД: модель, baseline и snapshot обновляются вместе без цепочек только ради совместимости. Существующие базы автоматически не удаляются.
 
-На 2026-12-12 L0 принят. [L1](#l1-каркас) реализован локально, приёмка ждёт прогона с Docker и CI. Порядок — [ROADMAP](../../Elwark.Folio/docs/tasks/ROADMAP.md) (P07, P39–P46, этапы L0–L7). Правила работы агента и инженерный стандарт — [AGENTS.md](../AGENTS.md). Решение владельца о платежах — [07-owner-decisions](../../Elwark.Folio/docs/product/07-owner-decisions.md). Сторона Folio — этапы S1 и S9 [задачи 07](../../Elwark.Folio/docs/tasks/07-server-refactoring.md). Billing входит в первый релиз и обязателен до запуска.
+На 2026-12-16 приняты L0 и [L1](#l1-каркас). Следующий этап — L2 (P40). Порядок — [ROADMAP](../../Elwark.Folio/docs/tasks/ROADMAP.md) (P07, P39–P46, этапы L0–L7). Правила работы агента и инженерный стандарт — [AGENTS.md](../AGENTS.md). Решение владельца о платежах — [07-owner-decisions](../../Elwark.Folio/docs/product/07-owner-decisions.md). Сторона Folio — этапы S1 и S9 [задачи 07](../../Elwark.Folio/docs/tasks/07-server-refactoring.md). Billing входит в первый релиз и обязателен до запуска.
 
 План исполняется автономным агентом: реализация начинается только по команде владельца («выполни L1»); агент выполняет этапы по порядку и останавливается на границе этапа, на открытом вопросе или на внешнем условии.
 
@@ -166,16 +166,18 @@ AccountId — положительный `bigint` (AccountId Identity), на wir
 
 Зависит: P13 (схемы Billing из `contracts/proto`) и P21 (machine identity Identity).
 
-**Приёмка 2026-12-12 · P39 [!]**
+**P39 [x] · L1 принят 2026-12-16**
+
+На `f28a43a` с Contracts `v1.0.7` [Billing CI](https://github.com/nmakhmutov/Elwark.Billing/actions/runs/49574590416) прошёл без пропусков. Успешны 46 тестов (Domain 5, Application 4, API 34, Worker 3), сборка Release, форматирование, аудит NuGet, проверка Helm, запуск Compose и проверка OpenSSL обоих образов.
 
 - [x] Удалён прежний кабинет. Девять проектов в [решении](../Elwark.Billing.slnx), включая четыре тестовых. [Запуск и настройки](../README.md).
 - [x] Подготовлена `InitialSchema` для восьми таблиц Billing и 16 таблиц Quartz 4.10.0. Модель совпадает со snapshot, получены SQL для создания и отката схемы. Независимое ревью схемы и авторизации проведено.
 - [x] API и Worker запрещают тестовый провайдер вне Development и Staging. Проверены ES384, ключи подписи и политики gRPC. Тестовые реализации RPC существуют только в тестах. В Identity есть выдача машинного токена для чеков. Выдачу `billing-admin` предстоит подключить к L6.
-- [x] Подготовлены [CI](../.github/workflows/billing.yml), [образы](../Dockerfile), [Compose](../docker-compose.yml) и [Helm](../deploy/helm/billing/values.yaml). Подмодуль уже подключён, gitlink `3bdabc3` сохранён. Публикация обоих хостов в изолированной копии со схемами этой ревизии прошла. Обновление закрепления относится к P58.
-- [ ] Проверить применение миграции к пустой PostgreSQL, ответ 200 на `/health/ready` и одновременную регистрацию двух Worker. Нужен доступ к Docker.
-- [ ] Подтвердить в CI сборку и запуск образов, версию OpenSSL, Helm, полный формат, онлайн-аудит NuGet и тесты.
+- [x] Подготовлены [CI](../.github/workflows/billing.yml), [образы](../Dockerfile), [Compose](../docker-compose.yml) и [Helm](../deploy/helm/billing/values.yaml). Подмодуль `contracts` закреплён на `v1.0.7` в [P58](../../Elwark.Folio/docs/tasks/plans/2026-12-11-folio-server-ddd-solid-refactor.md#task-5b).
+- [x] Проверить применение миграции к пустой PostgreSQL, ответ 200 на `/health/ready` и одновременную регистрацию двух Worker.
+- [x] Подтвердить в CI сборку и запуск образов, версию OpenSSL, Helm, полный формат, онлайн-аудит NuGet и тесты.
 
-На SDK 11.0.100 восстановлены девять проектов по lock-файлам из локального кэша. Сборка Release без предупреждений. VSTest не смог открыть сокет. Прямой запуск xUnit дал 43 успешных теста из 46 (Domain 5/5, Application 4/4, API 32/34, Worker 2/3). Три проверки остановились при создании Testcontainers из-за отказа в доступе к сокету Docker. Проверки `docker compose config --quiet` и `dotnet format whitespace . --folder` прошли. Сверка 122 версий с локальным снимком NuGet от 12 декабря после закрепления `Microsoft.Bcl.Cryptography` 11.0.1 не выявила совпадений. Полные команды для повторного прогона приведены в [README](../README.md#сборка-и-проверки).
+**Первичная проверка 2026-12-12.** На SDK 11.0.100 восстановлены девять проектов по lock-файлам из локального кэша. Сборка Release без предупреждений. VSTest не смог открыть сокет. Прямой запуск xUnit дал 43 успешных теста из 46 (Domain 5/5, Application 4/4, API 32/34, Worker 2/3). Три проверки остановились при создании Testcontainers из-за отказа в доступе к сокету Docker. Проверки `docker compose config --quiet` и `dotnet format whitespace . --folder` прошли. Сверка 122 версий с локальным снимком NuGet от 12 декабря после закрепления `Microsoft.Bcl.Cryptography` 11.0.1 не выявила совпадений. Полные команды для повторного прогона приведены в [README](../README.md#сборка-и-проверки).
 
 Первоначальный состав работ:
 - Удалить старый frontend: `src/`, `public/`, `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `eslint.config.js`, `tsconfig*.json`, `nginx.conf`, старые `Dockerfile` и `docker-compose.yml`, `README.md` (заменить новым). `.git`, `docs/`, `AGENTS.md`, `CLAUDE.md` не трогать.
