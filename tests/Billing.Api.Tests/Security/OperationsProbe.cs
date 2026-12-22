@@ -1,5 +1,6 @@
 using Billing.Api.Security;
 using Elwark.Contracts.Billing.Admin.V1;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
 
@@ -15,6 +16,6 @@ internal sealed class OperationsProbe : OperationsService.OperationsServiceBase
         Task.FromResult(new ListOrdersResponse());
 
     [Authorize(Policy = BillingAuthorization.WriteOperations)]
-    public override Task<RefundOrderResponse> RefundOrder(RefundOrderRequest request, ServerCallContext context) =>
-        Task.FromResult(new RefundOrderResponse());
+    public override Task<Empty> RefundOrder(RefundOrderRequest request, ServerCallContext context) =>
+        Task.FromResult(new Empty());
 }

@@ -3,6 +3,7 @@ using Billing.Api.Hosting;
 using Billing.Infrastructure;
 using Elwark.Contracts.Billing.Admin.V1;
 using Elwark.Contracts.Billing.V1;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -68,7 +69,7 @@ public sealed class GrpcHost : IAsyncLifetime
             cancellationToken: TestContext.Current.CancellationToken
         ).ResponseAsync;
 
-    internal Task<RefundOrderResponse> WriteAsync(SecurityTokenDescriptor token) =>
+    internal Task<Empty> WriteAsync(SecurityTokenDescriptor token) =>
         new OperationsService.OperationsServiceClient(_channel).RefundOrderAsync(
             new RefundOrderRequest(),
             Headers(token),

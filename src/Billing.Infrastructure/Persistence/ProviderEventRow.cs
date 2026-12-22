@@ -1,10 +1,11 @@
+using System.Text.Json;
 using Billing.Domain;
 
 namespace Billing.Infrastructure.Persistence;
 
 internal sealed class ProviderEventRow
 {
-    public PaymentEventId Id { get; private set; }
+    public EventId Id { get; private set; }
 
     public ProviderId ProviderId { get; private set; }
 
@@ -14,7 +15,7 @@ internal sealed class ProviderEventRow
 
     public int Status { get; private set; }
 
-    public string Payload { get; private set; } = null!;
+    public JsonElement Payload { get; private set; }
 
     public DateTimeOffset ReceivedAt { get; private set; }
 

@@ -4,11 +4,15 @@ namespace Billing.Domain;
     generateMongoDBBsonSerialization: false,
     generateNewtonsoftJsonConverter: false,
     generateSystemTextJsonConverter: true,
-    GenerateToStringAsRecord = false
+    GenerateToStringAsRecord = false,
+    GuidGenerationStrategy = GuidGenerationStrategy.Version7
 )]
-public readonly partial struct PaymentEventId
+public readonly partial struct EventId
 {
-    public PaymentEventId(Guid value)
+    public bool IsEmpty =>
+        _value == Guid.Empty;
+
+    public EventId(Guid value)
     {
         if (value == Guid.Empty)
             throw new ArgumentException("The identifier must not be empty.", nameof(value));

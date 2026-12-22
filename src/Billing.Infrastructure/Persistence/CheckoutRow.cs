@@ -20,7 +20,7 @@ internal sealed class CheckoutRow
 
     public string Currency { get; private set; } = null!;
 
-    public string Attributes { get; private set; } = null!;
+    public BillingAttribute[] Attributes { get; private set; } = [];
 
     public ProviderId ProviderId { get; private set; }
 

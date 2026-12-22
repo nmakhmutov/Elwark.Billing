@@ -55,6 +55,12 @@ that breaks it is not done, whatever its tests say.
   `FOR SHARE`, `SKIP LOCKED`) are LINQ queries marked with `TagWith` and completed by the one `RowLockInterceptor`
   (`DbCommandInterceptor`). Raw SQL is kept to the minimum, only for what EF Core cannot express (advisory locks,
   `ON CONFLICT`, session settings), and lives in `RawSql.cs`.
+- **PostgreSQL JSON.** Map `jsonb` directly to typed CLR values. Let Npgsql serialize and deserialize them.
+  Never store a JSON document as a CLR string or use an EF value converter to serialize it. For multiple payload
+  shapes, declare `JsonPolymorphic` and `JsonDerivedType` on the mapped interface with explicit, stable discriminators.
+  Use concrete types for single shapes. Configure `EnableDynamicJson` on the service's data sources for POCOs and
+  `AllowOutOfOrderMetadataProperties` for polymorphic JSON. Verify each variant by saving and reloading it through
+  EF Core on PostgreSQL with an empty change tracker.
 - **Database connection.** One Npgsql connection string `ConnectionStrings:PostgreSQL` (environment
   `ConnectionStrings__PostgreSQL`) for every host and the migrator; no per-field database options. Helm assembles it
   from the database secrets.

@@ -8,7 +8,7 @@ internal sealed class OfferRow
 
     public ProductId ProductId { get; private set; }
 
-    public string Attributes { get; private set; } = null!;
+    public BillingAttribute[] Attributes { get; private set; } = [];
 
     public bool Active { get; private set; }
 

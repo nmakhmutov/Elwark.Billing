@@ -1,16 +1,19 @@
 using System;
+using System.Text.Json;
+using Billing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace Billing.Infrastructure.Migrations;
 
-public partial class _20261212194047_InitialSchema : Migration
+/// <inheritdoc />
+public partial class _20261218063803_InitialSchema : Migration
 {
+    /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql(QuartzSchema.Create);
-
         migrationBuilder.CreateTable(
             name: "checkouts",
             columns: table => new
@@ -23,7 +26,7 @@ public partial class _20261212194047_InitialSchema : Migration
                 price_id = table.Column<Guid>(type: "uuid", nullable: false),
                 amount_minor = table.Column<long>(type: "bigint", nullable: false),
                 currency = table.Column<string>(type: "text", nullable: false),
-                attributes = table.Column<string>(type: "jsonb", nullable: false),
+                attributes = table.Column<BillingAttribute[]>(type: "jsonb", nullable: false),
                 provider_id = table.Column<string>(type: "text", nullable: false),
                 provider_item = table.Column<string>(type: "text", nullable: false),
                 return_url = table.Column<string>(type: "text", nullable: false),
@@ -45,7 +48,7 @@ public partial class _20261212194047_InitialSchema : Migration
             {
                 sku = table.Column<string>(type: "text", nullable: false),
                 product_id = table.Column<string>(type: "text", nullable: false),
-                attributes = table.Column<string>(type: "jsonb", nullable: false),
+                attributes = table.Column<BillingAttribute[]>(type: "jsonb", nullable: false),
                 active = table.Column<bool>(type: "boolean", nullable: false),
                 updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
@@ -63,7 +66,7 @@ public partial class _20261212194047_InitialSchema : Migration
                 provider_event_id = table.Column<string>(type: "text", nullable: false),
                 order_id = table.Column<Guid>(type: "uuid", nullable: false),
                 status = table.Column<int>(type: "integer", nullable: false),
-                payload = table.Column<string>(type: "jsonb", nullable: false),
+                payload = table.Column<JsonElement>(type: "jsonb", nullable: false),
                 received_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 attempts = table.Column<int>(type: "integer", nullable: false),
                 next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
@@ -101,7 +104,7 @@ public partial class _20261212194047_InitialSchema : Migration
                 price_id = table.Column<Guid>(type: "uuid", nullable: false),
                 amount_minor = table.Column<long>(type: "bigint", nullable: false),
                 currency = table.Column<string>(type: "text", nullable: false),
-                attributes = table.Column<string>(type: "jsonb", nullable: false),
+                attributes = table.Column<BillingAttribute[]>(type: "jsonb", nullable: false),
                 provider_id = table.Column<string>(type: "text", nullable: false),
                 provider_item = table.Column<string>(type: "text", nullable: false),
                 provider_order_id = table.Column<string>(type: "text", nullable: true),
@@ -154,7 +157,7 @@ public partial class _20261212194047_InitialSchema : Migration
                 product_id = table.Column<string>(type: "text", nullable: false),
                 order_id = table.Column<Guid>(type: "uuid", nullable: false),
                 event_type = table.Column<string>(type: "text", nullable: false),
-                payload = table.Column<string>(type: "jsonb", nullable: false),
+                payload = table.Column<IBillingEventPayload>(type: "jsonb", nullable: false),
                 occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 attempts = table.Column<int>(type: "integer", nullable: false),
                 next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
@@ -271,10 +274,10 @@ public partial class _20261212194047_InitialSchema : Migration
             columns: new[] { "provider_id", "provider_item" });
     }
 
+    /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql(QuartzSchema.Drop);
-
         migrationBuilder.DropTable(
             name: "outbox");
 

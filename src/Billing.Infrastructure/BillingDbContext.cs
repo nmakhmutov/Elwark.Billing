@@ -18,8 +18,7 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
         builder.Properties<CheckoutId>().HaveConversion<CheckoutIdConverter>();
         builder.Properties<OrderId>().HaveConversion<OrderIdConverter>();
         builder.Properties<PriceId>().HaveConversion<PriceIdConverter>();
-        builder.Properties<PaymentEventId>().HaveConversion<PaymentEventIdConverter>();
-        builder.Properties<BillingEventId>().HaveConversion<BillingEventIdConverter>();
+        builder.Properties<EventId>().HaveConversion<EventIdConverter>();
     }
 
     private sealed class AccountIdConverter()
@@ -43,9 +42,6 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
     private sealed class PriceIdConverter()
         : ValueConverter<PriceId, Guid>(id => id.Value, value => new PriceId(value));
 
-    private sealed class PaymentEventIdConverter()
-        : ValueConverter<PaymentEventId, Guid>(id => id.Value, value => new PaymentEventId(value));
-
-    private sealed class BillingEventIdConverter()
-        : ValueConverter<BillingEventId, Guid>(id => id.Value, value => new BillingEventId(value));
+    private sealed class EventIdConverter()
+        : ValueConverter<EventId, Guid>(id => id.Value, value => new EventId(value));
 }
