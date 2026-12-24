@@ -72,6 +72,12 @@ public closed record Failure(FailureKind Kind, string Code)
 
     public sealed record OrderReversed() : Failure(new FailureKind.Precondition(), "order-reversed");
 
+    public sealed record EventNotFound() : Failure(new FailureKind.Missing(), "event-not-found");
+
+    public sealed record EventNotInReview() : Failure(new FailureKind.Precondition(), "event-not-in-review");
+
+    public sealed record EventUnreadable() : Failure(new FailureKind.Precondition(), "event-unreadable");
+
     public sealed record RefundRejected() : Failure(new FailureKind.Precondition(), "refund-rejected");
 
     public sealed record RefundPending() : Failure(new FailureKind.Precondition(), "refund-pending");

@@ -70,6 +70,28 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
         return ListPaymentEventsResponse.From(result.ValueOrThrow(context), query.OrderId, query.Page);
     }
 
+    [Authorize(Policy = BillingPolicies.ReadOperations)]
+    public override async Task<ListReviewEventsResponse> ListReviewEvents(
+        ListReviewEventsRequest request,
+        ServerCallContext context
+    )
+    {
+        var query = request.ToQuery();
+        var result = await sender.Send(query, context.CancellationToken);
+
+        return ListReviewEventsResponse.From(result.ValueOrThrow(context));
+    }
+
+    [Authorize(Policy = BillingPolicies.WriteOperations)]
+    public override async Task<Empty> RetryReviewEvent(RetryReviewEventRequest request, ServerCallContext context)
+    {
+        var command = request.ToCommand();
+        var result = await sender.Send(command, context.CancellationToken);
+        result.ValueOrThrow(context);
+
+        return new Empty();
+    }
+
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> SetOffer(SetOfferRequest request, ServerCallContext context)
     {

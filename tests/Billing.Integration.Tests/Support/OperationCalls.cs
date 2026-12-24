@@ -1,10 +1,12 @@
 using Billing.Domain;
 using Elwark.Contracts.Billing.Admin.V1;
 using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.IdentityModel.Tokens;
 using AdminListOffersRequest = Elwark.Contracts.Billing.Admin.V1.ListOffersRequest;
 using ProductId = Elwark.Contracts.Common.V1.ProductId;
+using WireEventId = Elwark.Contracts.Common.V1.EventId;
 using WireOrderId = Elwark.Contracts.Billing.V1.OrderId;
 using WirePriceId = Elwark.Contracts.Billing.Admin.V1.PriceId;
 using WireProviderId = Elwark.Contracts.Billing.Admin.V1.ProviderId;
@@ -31,6 +33,10 @@ internal sealed class OperationCalls(ApiHost host)
                 host.Operations
                     .ListPaymentEventsAsync(new ListPaymentEventsRequest { OrderId = Order() }, options)
                     .ResponseAsync,
+            ["ListReviewEvents"] = (host, options) =>
+                host.Operations.ListReviewEventsAsync(new ListReviewEventsRequest(), options).ResponseAsync,
+            ["RetryReviewEvent"] = (host, options) =>
+                host.Operations.RetryReviewEventAsync(Retry(), options).ResponseAsync,
             ["SetOffer"] = (host, options) =>
                 host.Operations.SetOfferAsync(Offer(), options).ResponseAsync,
             ["DeleteOffer"] = (host, options) =>
@@ -58,6 +64,13 @@ internal sealed class OperationCalls(ApiHost host)
 
     private static WirePriceId NewPrice() =>
         new() { Value = ByteString.CopyFrom(Guid.CreateVersion7().ToByteArray(true)) };
+
+    private static RetryReviewEventRequest Retry() =>
+        new()
+        {
+            EventId = WireEventId.From(EventId.New()),
+            UpdatedAt = Timestamp.FromDateTimeOffset(TestTime.Now)
+        };
 
     private static SetOfferRequest Offer() =>
         new()

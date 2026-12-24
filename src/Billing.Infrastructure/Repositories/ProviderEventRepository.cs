@@ -86,6 +86,41 @@ internal sealed class ProviderEventRepository(BillingDbContext context) : IProvi
                 cancellationToken
             );
 
+    public Task<ProviderEventState?> FindStateAsync(EventId id, CancellationToken cancellationToken) =>
+        context.Set<ProviderEventRow>()
+            .Where(row => row.Id == id)
+            .Select(row => new ProviderEventState(
+                row.Status,
+                row.ReviewReason,
+                row.ProcessedAt >= ReadableTimestamps.Earliest && row.ProcessedAt <= ReadableTimestamps.Latest
+                    ? row.ProcessedAt
+                    : null
+            ))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<bool> ReturnToQueueAsync(
+        EventId id,
+        DateTimeOffset setAsideAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        var returned = await context.Set<ProviderEventRow>()
+            .Where(row => row.Id == id && row.Status == ProviderEventStatus.Review && row.ProcessedAt == setAsideAt)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(row => row.Status, ProviderEventStatus.Pending)
+                    .SetProperty(row => row.ReviewReason, (ReviewReason?)null)
+                    .SetProperty(row => row.ProcessedAt, (DateTimeOffset?)null)
+                    .SetProperty(row => row.Attempts, 0)
+                    .SetProperty(row => row.NextAttemptAt, now)
+                    .SetProperty(row => row.LeaseId, (LeaseId?)null),
+                cancellationToken
+            );
+
+        return returned == 1;
+    }
+
     public async Task<IReadOnlyList<RecordedReversal>> FindOpenReversalsAsync(
         ProviderId provider,
         ProviderOrderId orderId,

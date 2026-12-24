@@ -3,6 +3,7 @@ using Billing.Application.Catalog.DeletePrice;
 using Billing.Application.Catalog.SetOffer;
 using Billing.Application.Catalog.SetPrice;
 using Billing.Application.Payments.RefundOrder;
+using Billing.Application.Payments.RetryReviewEvent;
 using Billing.Application.Providers.SetProvider;
 
 namespace Elwark.Contracts.Billing.Admin.V1;
@@ -35,6 +36,15 @@ public sealed partial class SetProviderRequest
 {
     internal SetProviderCommand ToCommand() =>
         Provider?.ToCommand() ?? throw "provider".ToInvalidArgument();
+}
+
+public sealed partial class RetryReviewEventRequest
+{
+    internal RetryReviewEventCommand ToCommand() =>
+        new(
+            Common.V1.EventId.ToDomain(EventId),
+            UpdatedAt.ToUpdatedAt() ?? throw "updated_at".ToInvalidArgument()
+        );
 }
 
 public sealed partial class RefundOrderRequest

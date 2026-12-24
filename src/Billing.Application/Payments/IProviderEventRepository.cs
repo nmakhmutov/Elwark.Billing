@@ -31,6 +31,15 @@ public interface IProviderEventRepository
 
     Task RescheduleAsync(EventId id, LeaseId lease, DateTimeOffset nextAttemptAt, CancellationToken cancellationToken);
 
+    Task<ProviderEventState?> FindStateAsync(EventId id, CancellationToken cancellationToken);
+
+    Task<bool> ReturnToQueueAsync(
+        EventId id,
+        DateTimeOffset setAsideAt,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    );
+
     Task<IReadOnlyList<RecordedReversal>> FindOpenReversalsAsync(
         ProviderId provider,
         ProviderOrderId orderId,

@@ -12,10 +12,15 @@ public sealed class OperationsAuthorizationTests : IAsyncLifetime
     private ApiHost _host = null!;
 
     public static TheoryData<string> Reads =>
-        ["ListOffers", "ListPrices", "ListProviders", "ListOrders", "GetOrder", "ListPaymentEvents"];
+        [
+            "ListOffers", "ListPrices", "ListProviders", "ListOrders", "GetOrder", "ListPaymentEvents",
+            "ListReviewEvents"
+        ];
 
     public static TheoryData<string> Writes =>
-        ["SetOffer", "DeleteOffer", "SetPrice", "DeletePrice", "SetProvider", "RefundOrder"];
+        [
+            "SetOffer", "DeleteOffer", "SetPrice", "DeletePrice", "SetProvider", "RefundOrder", "RetryReviewEvent"
+        ];
 
     public static TheoryData<string> Operations => [.. Reads, .. Writes];
 

@@ -33,6 +33,7 @@ internal static class DataAccessRegistration
             services.AddScoped<ICatalogAdministrationReader, CatalogAdministrationReader>();
             services.AddScoped<IProviderReader, ProviderReader>();
             services.AddScoped<IOrderLedgerReader, OrderLedgerReader>();
+            services.AddScoped<IReviewEventReader, ReviewEventReader>();
         }
     }
 }
