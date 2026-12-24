@@ -1,11 +1,14 @@
 using Billing.Integration.Tests.Support;
+using Elwark.Contracts.Billing.V1;
 using Grpc.Core;
 using Microsoft.IdentityModel.Tokens;
+using AccountId = Elwark.Contracts.Common.V1.AccountId;
 
 namespace Billing.Integration.Tests.Api.Security;
 
 public sealed class AuthorizationTests : IAsyncLifetime
 {
+    private const long Account = 42;
     private static readonly DateTime LongExpired = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private ApiHost _host = null!;
 
@@ -84,13 +87,74 @@ public sealed class AuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Authorize_IdentityMachineReadingReceipts_AllowsCall()
+    public async Task ListReceipts_IdentityMachineToken_ReachesStorage()
     {
         var token = TestTokens.Machine();
 
-        var response = await _host.ReceiptsAsync(token);
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ReceiptsAsync(token));
 
-        Assert.NotNull(response);
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipt_IdentityMachineToken_ReachesStorage()
+    {
+        var token = TestTokens.Machine();
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.GetReceiptAsync(token, ReceiptRequest()));
+
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListReceipts_DelegatedMachineToken_ReturnsPermissionDenied()
+    {
+        var token = TestTokens.Machine();
+        token.Claims["act"] = new Dictionary<string, object> { ["sub"] = "elwark.backoffice.web" };
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ReceiptsAsync(token));
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListReceipts_ProductToken_ReturnsPermissionDenied()
+    {
+        var token = TestTokens.Product();
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ReceiptsAsync(token));
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipt_ProductToken_ReturnsPermissionDenied()
+    {
+        var token = TestTokens.Product();
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.GetReceiptAsync(token, ReceiptRequest()));
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListReceipts_StaffToken_ReturnsPermissionDenied()
+    {
+        var token = TestTokens.Staff();
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ReceiptsAsync(token));
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceipt_StaffToken_ReturnsPermissionDenied()
+    {
+        var token = TestTokens.Staff();
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.GetReceiptAsync(token, ReceiptRequest()));
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
     }
 
     [Theory]
@@ -149,13 +213,13 @@ public sealed class AuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Authorize_WorkerCallingMaintenance_AllowsCall()
+    public async Task ClearExpiredCheckoutUrls_WorkerToken_ReachesStorage()
     {
         var token = TestTokens.Maintenance();
 
-        var response = await _host.MaintenanceAsync(token);
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ClearExpiredCheckoutUrlsAsync(token));
 
-        Assert.NotNull(response);
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
     }
 
     [Theory]
@@ -166,7 +230,7 @@ public sealed class AuthorizationTests : IAsyncLifetime
         var token = TestTokens.Maintenance();
         token.Audience = audience;
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => _host.MaintenanceAsync(token));
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ClearExpiredCheckoutUrlsAsync(token));
 
         Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
     }
@@ -176,7 +240,7 @@ public sealed class AuthorizationTests : IAsyncLifetime
     {
         var token = TestTokens.Machine();
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => _host.MaintenanceAsync(token));
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ClearExpiredCheckoutUrlsAsync(token));
 
         Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
     }
@@ -186,7 +250,7 @@ public sealed class AuthorizationTests : IAsyncLifetime
     {
         var token = TestTokens.Staff();
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => _host.MaintenanceAsync(token));
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ClearExpiredCheckoutUrlsAsync(token));
 
         Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
     }
@@ -302,4 +366,11 @@ public sealed class AuthorizationTests : IAsyncLifetime
 
         Assert.Equal(StatusCode.Unauthenticated, error.StatusCode);
     }
+
+    private static GetReceiptRequest ReceiptRequest() =>
+        new()
+        {
+            AccountId = new AccountId { Value = Account },
+            ReceiptId = ReceiptId.From(new Billing.Domain.OrderId(Guid.CreateVersion7()))
+        };
 }

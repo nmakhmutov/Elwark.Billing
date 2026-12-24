@@ -354,13 +354,20 @@ timeout 600 docker build -t elwark-billing .
 
 ### Billing-006. Identity: чеки (L5)
 
+**[x] Серверная часть готова 2026-12-24.** Release без предупреждений, 1061 тест. С настоящим Identity не проверялось.
+
+- **Чек** — заказ, по которому прошла оплата, в том числе возвращённый позже (`reversed`). Идентификатор чека равен идентификатору заказа.
+- **Доступ.** Токен Identity не содержит пользователя, поэтому `account_id` не с чем сравнить. Защита — политика `ReceiptsService` и фильтр по `account_id` в каждом запросе. Чужой чек отвечает `NotFound`.
+- **Чего нет в ответе.** `receipt_url` появится с настоящим провайдером (Billing-003.1). Провайдера и ссылок `/legal/*` в контракте нет, ссылки показывает сам Identity.
+- **Лимит.** Отдельный от остального gRPC, 1200 запросов в минуту на реплику.
+
 **Статус на 2026-12-04:** Identity реализовал раздел «Покупки» и gRPC-клиент. Семь проверок
 с тестовым Billing покрыли машинную авторизацию, свои и чужие чеки, пагинацию и безопасные ссылки.
-Реализация `ReceiptsService` в Billing и сквозные проверки на его заказах остаются в L5.
+Осталась сквозная проверка Identity с настоящим Billing.
 
 Зависит: L3, Identity-005 (Identity-каркас). Раздел «Покупки» в Identity реализуется в плане Identity.
 
-Файлы: `ReceiptsService` (`ListReceipts`, `GetReceipt`), модель чека из `orders` (сумма, валюта, SKU, провайдер, дата, ссылка на чек у провайдера, ссылки на `/legal/terms` и `/legal/privacy` Identity), проверка, что `account_id` в запросе совпадает с принципалом Identity.
+Файлы: `ReceiptsService` (`ListReceipts`, `GetReceipt`), модель чека из `orders` (сумма, валюта, SKU, дата, признак возврата).
 Тесты:
 - `ListReceipts_AccountWithOrders_ReturnsOnlyOwnReceipts`
 - `ListReceipts_NextPage_ReturnsFollowingItems`
@@ -368,7 +375,7 @@ timeout 600 docker build -t elwark-billing .
 - `GetReceipt_ReversedOrder_ReturnsReversedStatus`
 - `ListReceipts_CallerWithoutMachineIdentity_ReturnsUnauthenticated`
 
-Команды: `timeout 900 dotnet test tests/Billing.Api.Tests --filter FullyQualifiedName~Receipts`.
+Команды: `timeout 900 dotnet test tests/Billing.Integration.Tests --filter FullyQualifiedName~Receipt`.
 Приёмка: Identity получает список и карточку чека; чужие чеки недоступны.
 
 <a id="l6-backoffice"></a>

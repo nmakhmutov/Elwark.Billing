@@ -7,6 +7,7 @@ namespace Billing.Integration.Tests.Api.Hosting;
 public sealed class PortsTests
 {
     private const string ReceiptsMethod = "/elwark.billing.v1.ReceiptsService/ListReceipts";
+    private const string ReceiptMethod = "/elwark.billing.v1.ReceiptsService/GetReceipt";
 
     [Fact]
     public async Task GetHealthz_PublicPort_ReturnsHealthy()
@@ -31,12 +32,14 @@ public sealed class PortsTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task PostGrpc_PublicPort_ReturnsNotFound()
+    [Theory]
+    [InlineData(ReceiptsMethod)]
+    [InlineData(ReceiptMethod)]
+    public async Task PostGrpc_PublicPort_ReturnsNotFound(string method)
     {
         await using var host = await ApiHost.StartAsync();
 
-        using var response = await host.SendPublicAsync(GrpcRequest(ReceiptsMethod));
+        using var response = await host.SendPublicAsync(GrpcRequest(method));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }

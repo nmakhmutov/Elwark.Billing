@@ -34,6 +34,8 @@ public closed record Failure(FailureKind Kind, string Code)
 
     public sealed record CheckoutNotFound() : Failure(new FailureKind.Missing(), "checkout-not-found");
 
+    public sealed record ReceiptNotFound() : Failure(new FailureKind.Missing(), "receipt-not-found");
+
     public sealed record OfferInactive() : Failure(new FailureKind.Precondition(), "offer-inactive");
 
     public sealed record PriceUnavailable() : Failure(new FailureKind.Precondition(), "price-unavailable");

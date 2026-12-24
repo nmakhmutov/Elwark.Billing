@@ -18,9 +18,7 @@ public sealed partial class PageRequest
     public static PageWindow ToDomain(PageRequest? page)
     {
         var requested = page ?? new PageRequest();
-        var limit = requested.Limit <= 0
-            ? PageWindow.DefaultLimit
-            : Math.Min(requested.Limit, PageWindow.MaximumLimit);
+        var limit = ToLimit(requested);
         if (!requested.HasToken)
             return new PageWindow(0, limit);
 
@@ -28,6 +26,11 @@ public sealed partial class PageRequest
             ? new PageWindow(offset, limit)
             : throw TokenField.ToInvalidArgument();
     }
+
+    public static int ToLimit(PageRequest? page) =>
+        page is { Limit: > 0 }
+            ? Math.Min(page.Limit, PageWindow.MaximumLimit)
+            : PageWindow.DefaultLimit;
 
     private static int? TryReadOffset(string token)
     {

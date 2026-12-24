@@ -24,6 +24,7 @@ internal static class RateLimitRegistration
             [
                 (RateLimitPolicies.Checkout, limits => limits.Checkout),
                 (RateLimitPolicies.Grpc, limits => limits.Grpc),
+                (RateLimitPolicies.Receipts, limits => limits.Receipts),
                 (RateLimitPolicies.Webhook, limits => limits.Webhook)
             ];
             foreach (var (name, getBucket) in policies)

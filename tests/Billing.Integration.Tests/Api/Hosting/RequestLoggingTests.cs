@@ -69,7 +69,7 @@ public sealed class RequestLoggingTests
     [Fact]
     public async Task ListReceipts_Success_LogsGrpcMethodAndStatus()
     {
-        await using var host = await ApiHost.StartAsync();
+        await using var host = await ApiHost.StartAsync(configureServices: StubReceiptReader.Register());
 
         await host.ReceiptsAsync(TestTokens.Machine());
 

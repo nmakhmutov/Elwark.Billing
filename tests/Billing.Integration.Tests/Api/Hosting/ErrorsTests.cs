@@ -1,8 +1,7 @@
 using System.Net;
 using System.Text.Json;
-using Billing.Api.Errors;
-using Billing.Application;
 using Billing.Integration.Tests.Support;
+using Elwark.Contracts.Billing.V1;
 using Elwark.Contracts.Common.V1;
 using Grpc.Core;
 
@@ -28,24 +27,30 @@ public sealed class ErrorsTests
     }
 
     [Fact]
-    public async Task ListReceipts_ApplicationFailure_ReturnsDetailTrailer()
+    public async Task GetReceipt_ApplicationFailure_ReturnsDetailTrailer()
     {
-        await using var host = await ApiHost.StartAsync();
-        host.Behavior.Invoke = context => throw new Failure.ConcurrentUpdate().ToRpcException(context);
+        await using var host = await ApiHost.StartAsync(configureServices: StubReceiptReader.Register());
+        var request = new GetReceiptRequest
+        {
+            AccountId = new AccountId { Value = 42 },
+            ReceiptId = ReceiptId.From(new Billing.Domain.OrderId(Guid.CreateVersion7()))
+        };
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => host.ReceiptsAsync(TestTokens.Machine()));
+        var error = await Assert.ThrowsAsync<RpcException>(
+            () => host.GetReceiptAsync(TestTokens.Machine(), request)
+        );
 
-        Assert.Equal(StatusCode.Aborted, error.StatusCode);
+        Assert.Equal(StatusCode.NotFound, error.StatusCode);
         var detail = ErrorDetail.Parser.ParseFrom(error.Trailers.GetValueBytes("elwark-error-bin"));
-        Assert.Equal("CONCURRENT_UPDATE", detail.Code);
+        Assert.Equal("RECEIPT_NOT_FOUND", detail.Code);
         Assert.NotEmpty(detail.TraceId);
     }
 
     [Fact]
     public async Task ListReceipts_UnexpectedException_ReturnsSafeInternal()
     {
-        await using var host = await ApiHost.StartAsync();
-        host.Behavior.Invoke = _ => throw new InvalidOperationException("private-failure-value");
+        var failure = new InvalidOperationException("private-failure-value");
+        await using var host = await ApiHost.StartAsync(configureServices: StubReceiptReader.Register(failure));
 
         var error = await Assert.ThrowsAsync<RpcException>(() => host.ReceiptsAsync(TestTokens.Machine()));
 

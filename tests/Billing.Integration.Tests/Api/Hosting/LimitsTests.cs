@@ -44,9 +44,9 @@ public sealed class LimitsTests
     }
 
     [Fact]
-    public async Task ListReceipts_GrpcBucketExhausted_ReturnsResourceExhaustedWithDetail()
+    public async Task ListReceipts_ReceiptsBucketExhausted_ReturnsResourceExhaustedWithDetail()
     {
-        await using var host = await ApiHost.StartAsync(SingleGrpc());
+        await using var host = await ApiHost.StartAsync(SingleReceipts(), StubReceiptReader.Register());
         await host.ReceiptsAsync(TestTokens.Machine());
 
         var error = await Assert.ThrowsAsync<RpcException>(() => host.ReceiptsAsync(TestTokens.Machine()));
@@ -55,6 +55,17 @@ public sealed class LimitsTests
         var detail = ErrorDetail.Parser.ParseFrom(error.Trailers.GetValueBytes("elwark-error-bin"));
         Assert.Equal("RESOURCE_EXHAUSTED", detail.Code);
         Assert.True(detail.RetryAfterMs > 0);
+    }
+
+    [Fact]
+    public async Task ListReceipts_GrpcBucketExhausted_UsesOwnBucket()
+    {
+        await using var host = await ApiHost.StartAsync(SingleGrpc(), StubReceiptReader.Register());
+        await host.ReceiptsAsync(TestTokens.Machine());
+
+        var response = await host.ReceiptsAsync(TestTokens.Machine());
+
+        Assert.Empty(response.Receipts);
     }
 
     [Fact]
@@ -182,6 +193,13 @@ public sealed class LimitsTests
         {
             ["RateLimit:Grpc:Burst"] = "1",
             ["RateLimit:Grpc:RequestsPerMinute"] = "1"
+        };
+
+    private static Dictionary<string, string?> SingleReceipts() =>
+        new()
+        {
+            ["RateLimit:Receipts:Burst"] = "1",
+            ["RateLimit:Receipts:RequestsPerMinute"] = "1"
         };
 
     private static SecurityTokenDescriptor Delegated(string subject)

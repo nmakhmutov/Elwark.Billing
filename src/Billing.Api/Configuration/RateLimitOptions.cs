@@ -18,6 +18,9 @@ internal sealed partial class RateLimitOptions
     public Bucket Grpc { get; init; } = new() { Burst = 120, RequestsPerMinute = 600 };
 
     [Required, ValidateObjectMembers]
+    public Bucket Receipts { get; init; } = new() { Burst = 600, RequestsPerMinute = 1_200 };
+
+    [Required, ValidateObjectMembers]
     public Bucket Webhook { get; init; } = new() { Burst = 120, RequestsPerMinute = 600 };
 
     internal sealed class Bucket

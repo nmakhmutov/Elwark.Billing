@@ -22,6 +22,7 @@ using Microsoft.IdentityModel.Tokens;
 using Serilog.Core;
 using ListOffersRequest = Elwark.Contracts.Billing.V1.ListOffersRequest;
 using ListOffersResponse = Elwark.Contracts.Billing.V1.ListOffersResponse;
+using WireAccountId = Elwark.Contracts.Common.V1.AccountId;
 
 namespace Billing.Integration.Tests.Support;
 
@@ -29,6 +30,7 @@ internal sealed class ApiHost : IAsyncDisposable
 {
     private const string Loopback = "http://127.0.0.1";
     private const int StartAttempts = 5;
+    private const long ReceiptsAccount = 42;
 
     private readonly ECDsa _primary = ECDsa.Create(ECCurve.NamedCurves.nistP384);
     private readonly ECDsa _alternate = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -42,8 +44,6 @@ internal sealed class ApiHost : IAsyncDisposable
     public SigningCredentials AlternateCredentials => new(AlternateKey, SecurityAlgorithms.EcdsaSha256);
 
     public Uri GrpcAddress => new($"{Loopback}:{_ports.Grpc}");
-
-    public ProbeBehavior Behavior { get; } = new();
 
     public CollectingSink Log { get; } = new();
 
@@ -132,17 +132,20 @@ internal sealed class ApiHost : IAsyncDisposable
         ListReceiptsRequest? request = null
     ) =>
         new ReceiptsService.ReceiptsServiceClient(_channel).ListReceiptsAsync(
-            request ?? new ListReceiptsRequest(),
+            request ?? new ListReceiptsRequest { AccountId = new WireAccountId { Value = ReceiptsAccount } },
             Headers(token),
             cancellationToken: TestContext.Current.CancellationToken
         ).ResponseAsync;
 
-    public Task<GetReceiptResponse> MaintenanceAsync(SecurityTokenDescriptor token) =>
+    public Task<GetReceiptResponse> GetReceiptAsync(SecurityTokenDescriptor token, GetReceiptRequest request) =>
         new ReceiptsService.ReceiptsServiceClient(_channel).GetReceiptAsync(
-            new GetReceiptRequest(),
+            request,
             Headers(token),
             cancellationToken: TestContext.Current.CancellationToken
         ).ResponseAsync;
+
+    public ReceiptsService.ReceiptsServiceClient AnonymousReceipts() =>
+        new(_channel);
 
     public Task<ListOffersResponse> ListOffersAsync(SecurityTokenDescriptor token, ListOffersRequest request) =>
         new CheckoutService.CheckoutServiceClient(_channel).ListOffersAsync(
@@ -225,7 +228,6 @@ internal sealed class ApiHost : IAsyncDisposable
         builder.Configuration.AddInMemoryCollection(settings);
         builder.AddBillingApi();
         builder.Services.AddSingleton<ILogEventSink>(Log);
-        builder.Services.AddSingleton(Behavior);
         builder.Services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             options.Configuration = new OpenIdConnectConfiguration
             {
@@ -238,7 +240,6 @@ internal sealed class ApiHost : IAsyncDisposable
         _app.UseBillingApi();
         _app.MapBillingEndpoints();
         _app.MapGrpcService<OperationsProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
-        _app.MapGrpcService<ReceiptsProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
         MapHttpProbes(_app);
         _channel = GrpcChannel.ForAddress($"{Loopback}:{_ports.Grpc}");
         await _app.StartAsync(TestContext.Current.CancellationToken);
