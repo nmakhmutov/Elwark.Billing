@@ -28,7 +28,7 @@ jobs:
       - name: Check deployment templates
         run: |
           chart=deploy/helm/billing
-          inputs=(
+          base=(
             --set-string image.api=example.invalid/billing-api:ci
             --set-string image.worker=example.invalid/billing-worker:ci
             --set-string identityAuthority=https://identity.example.invalid
@@ -39,6 +39,9 @@ jobs:
             --set-string identityTokenEndpoint=https://identity.example.invalid/connect/token
             --set-string workerSecret=billing-worker
           )
+          product=(--set-string 'products[0].id=folio,products[0].clientId=elwark.folio.api')
+          inputs=("${base[@]}" "${product[@]}"
+            --set-string 'products[0].returnOrigins[0]=https://folio.example.invalid')
           timeout 60 helm lint --strict "$chart" "${inputs[@]}"
           timeout 60 helm template billing "$chart" "${inputs[@]}" >/dev/null
           timeout 60 helm template billing "$chart" "${inputs[@]}" --set environment=Staging,fakeEnabled=true >/dev/null
@@ -48,6 +51,12 @@ jobs:
               exit 1
             fi
           done
+          if timeout 60 helm template billing "$chart" "${base[@]}" >/dev/null 2>&1; then
+            exit 1
+          fi
+          if timeout 60 helm template billing "$chart" "${base[@]}" "${product[@]}" >/dev/null 2>&1; then
+            exit 1
+          fi
       - run: timeout 900 docker compose up --build --wait --wait-timeout 120
       - name: Verify runtime images and readiness
         run: |

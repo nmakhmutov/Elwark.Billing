@@ -1,3 +1,4 @@
+using Billing.Domain.Checkouts;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -30,7 +31,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<OrderRow>
         builder.Property(x => x.UpdatedAt).IsRequired(true);
         builder.Property(x => x.Version).IsRequired(true).IsRowVersion();
 
-        builder.HasOne<CheckoutRow>()
+        builder.HasOne<Checkout>()
             .WithMany()
             .HasForeignKey(x => x.CheckoutId)
             .OnDelete(DeleteBehavior.Restrict);

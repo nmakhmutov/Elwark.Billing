@@ -116,6 +116,7 @@ public sealed class EndpointArchitectureTests
     [InlineData(BillingPolicies.ReadOperations)]
     [InlineData(BillingPolicies.WriteOperations)]
     [InlineData(BillingPolicies.Maintenance)]
+    [InlineData(BillingPolicies.Checkout)]
     public async Task AddBillingApi_AccessPolicy_RequiresAuthenticatedUser(string name)
     {
         await using var app = WebApplication.BuildBillingApi();

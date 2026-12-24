@@ -43,6 +43,12 @@ internal static class GrpcErrors
         }
     }
 
+    extension<T>(Result<T> result)
+    {
+        internal T ValueOrThrow(ServerCallContext context) =>
+            result.Match(value => value, failure => throw failure.ToRpcException(context));
+    }
+
     extension(int statusCode)
     {
         internal StatusCode ToGrpc() => statusCode switch

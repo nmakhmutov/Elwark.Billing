@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace Billing.Integration.Tests.Support;
 
-[Authorize(Policy = BillingPolicies.ReadReceipts)]
 internal sealed class ReceiptsProbe(ProbeBehavior behavior) : ReceiptsService.ReceiptsServiceBase
 {
+    [Authorize(Policy = BillingPolicies.ReadReceipts)]
     public override async Task<ListReceiptsResponse> ListReceipts(
         ListReceiptsRequest request,
         ServerCallContext context
@@ -17,4 +17,8 @@ internal sealed class ReceiptsProbe(ProbeBehavior behavior) : ReceiptsService.Re
 
         return new ListReceiptsResponse();
     }
+
+    [Authorize(Policy = BillingPolicies.Maintenance)]
+    public override Task<GetReceiptResponse> GetReceipt(GetReceiptRequest request, ServerCallContext context) =>
+        Task.FromResult(new GetReceiptResponse());
 }

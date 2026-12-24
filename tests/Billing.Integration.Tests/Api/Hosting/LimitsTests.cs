@@ -29,6 +29,21 @@ public sealed class LimitsTests
     }
 
     [Fact]
+    public async Task Get_FakeCheckoutPageBucketExhausted_ReturnsTooManyRequests()
+    {
+        var settings = SingleCheckout();
+        settings["Billing:Providers:Fake:Enabled"] = bool.TrueString;
+        await using var host = await ApiHost.StartAsync(settings);
+        var path = $"/fake-checkout/{Guid.Empty}";
+        using var first = await host.GetPublicAsync(path);
+
+        using var response = await host.GetPublicAsync(path);
+
+        Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ListReceipts_GrpcBucketExhausted_ReturnsResourceExhaustedWithDetail()
     {
         await using var host = await ApiHost.StartAsync(SingleGrpc());

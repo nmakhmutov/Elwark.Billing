@@ -74,9 +74,45 @@ public sealed class StartupTests
         await using var factory = new BillingFactory();
         using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync("/fake-checkout/unknown", TestContext.Current.CancellationToken);
+        using var response = await client.GetAsync("/unmapped", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Render_FakeCheckoutPage_ProductionEnvironment_ReturnsNotFound()
+    {
+        await using var factory = new BillingFactory();
+        using var client = factory.CreateClient();
+        var path = $"/fake-checkout/{Guid.CreateVersion7()}";
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Render_FakeCheckoutPageInStagingWithoutTheFake_ReturnsNotFound()
+    {
+        await using var factory = new BillingFactory(environment: "Staging");
+        using var client = factory.CreateClient();
+        var path = $"/fake-checkout/{Guid.CreateVersion7()}";
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Render_FakeCheckoutPageInStagingWithTheFake_ReachesStorage()
+    {
+        await using var factory = new BillingFactory(environment: "Staging", fake: true);
+        using var client = factory.CreateClient();
+        var path = $"/fake-checkout/{Guid.CreateVersion7()}";
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
     [Fact]

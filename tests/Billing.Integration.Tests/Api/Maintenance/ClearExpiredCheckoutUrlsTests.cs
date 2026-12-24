@@ -24,7 +24,7 @@ public sealed class ClearExpiredCheckoutUrlsTests(PostgresFixture postgres) : Da
         Assert.Equal(
             [("expired-0", null), ("expired-1", null), ("live-0", CheckoutSeeding.Url)],
             (await Postgres.CheckoutsAsync())
-                .Select(checkout => (checkout.IdempotencyKey, checkout.Url))
+                .Select(checkout => (checkout.IdempotencyKey.Value, checkout.Url?.Value))
         );
     }
 
@@ -41,7 +41,7 @@ public sealed class ClearExpiredCheckoutUrlsTests(PostgresFixture postgres) : Da
         var error = await Assert.ThrowsAsync<RpcException>(() => host.ClearExpiredCheckoutUrlsAsync(token));
 
         Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
-        Assert.Equal(CheckoutSeeding.Url, Assert.Single(await Postgres.CheckoutsAsync()).Url);
+        Assert.Equal(CheckoutSeeding.Url, Assert.Single(await Postgres.CheckoutsAsync()).Url?.Value);
     }
 
     [Theory]
@@ -59,7 +59,7 @@ public sealed class ClearExpiredCheckoutUrlsTests(PostgresFixture postgres) : Da
         var error = await Assert.ThrowsAsync<RpcException>(() => host.ClearExpiredCheckoutUrlsAsync(token));
 
         Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
-        Assert.Equal(CheckoutSeeding.Url, Assert.Single(await Postgres.CheckoutsAsync()).Url);
+        Assert.Equal(CheckoutSeeding.Url, Assert.Single(await Postgres.CheckoutsAsync()).Url?.Value);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class ClearExpiredCheckoutUrlsTests(PostgresFixture postgres) : Da
         using var response = await host.SendPublicAsync(request);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal(CheckoutSeeding.Url, Assert.Single(await Postgres.CheckoutsAsync()).Url);
+        Assert.Equal(CheckoutSeeding.Url, Assert.Single(await Postgres.CheckoutsAsync()).Url?.Value);
     }
 
     private Task<ApiHost> StartAsync() =>

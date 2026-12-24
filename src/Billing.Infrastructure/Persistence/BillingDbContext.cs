@@ -1,4 +1,5 @@
 using Billing.Domain;
+using Billing.Domain.Checkouts;
 using Billing.Infrastructure.Persistence.Converters;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,5 +20,11 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
         builder.Properties<OrderId>().HaveConversion<OrderIdConverter>();
         builder.Properties<PriceId>().HaveConversion<PriceIdConverter>();
         builder.Properties<EventId>().HaveConversion<EventIdConverter>();
+        builder.Properties<Currency>().HaveConversion<CurrencyConverter>();
+        builder.Properties<Country>().HaveConversion<CountryConverter>();
+        builder.Properties<ProviderItem>().HaveConversion<ProviderItemConverter>();
+        builder.Properties<IdempotencyKey>().HaveConversion<IdempotencyKeyConverter>();
+        builder.Properties<ReturnUrl>().HaveConversion<ReturnUrlConverter>();
+        builder.Properties<HostedUrl>().HaveConversion<HostedUrlConverter>();
     }
 }

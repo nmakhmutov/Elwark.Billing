@@ -1,7 +1,7 @@
 using Billing.Application;
 using Billing.Application.Maintenance.ClearExpiredCheckoutUrls;
+using Billing.Domain.Checkouts;
 using Billing.Infrastructure.Persistence;
-using Billing.Infrastructure.Persistence.Entities;
 using Billing.Integration.Tests.Support;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +41,23 @@ public sealed class ExpiredCheckoutUrlTests(PostgresFixture postgres) : Database
         Assert.NotEqual(before.Version, after.Version);
     }
 
+    [Theory]
+    [InlineData(CheckoutStatus.Pending)]
+    [InlineData(CheckoutStatus.Completed)]
+    [InlineData(CheckoutStatus.Expired)]
+    [InlineData(CheckoutStatus.Failed)]
+    public async Task ClearExpired_ExpiredRowInAnyStatus_ClearsTheUrlAndKeepsTheStatus(CheckoutStatus status)
+    {
+        await Postgres.SeedCheckoutsAsync("expired", 1, CheckoutSeeding.Expired);
+        await SetStatusAsync(status);
+
+        await ClearAsync();
+
+        var checkout = Assert.Single(await Postgres.CheckoutsAsync());
+        Assert.Null(checkout.Url);
+        Assert.Equal(status, checkout.Status);
+    }
+
     [Fact]
     public async Task ClearExpired_ReplayedIdempotencyKey_StillConflicts()
     {
@@ -63,8 +80,9 @@ public sealed class ExpiredCheckoutUrlTests(PostgresFixture postgres) : Database
         await using var owner = Postgres.CreateScope();
         var context = owner.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Set<CheckoutRow>()
-            .Where(checkout => checkout.IdempotencyKey == "expired-1")
+        var locked = new IdempotencyKey("expired-1");
+        await context.Set<Checkout>()
+            .Where(checkout => checkout.IdempotencyKey == locked)
             .ForUpdate()
             .ToListAsync(cancellationToken);
 
@@ -74,7 +92,7 @@ public sealed class ExpiredCheckoutUrlTests(PostgresFixture postgres) : Database
         Assert.Equal(
             [null, CheckoutSeeding.Url, null],
             (await Postgres.CheckoutsAsync())
-                .Select(checkout => checkout.Url)
+                .Select(checkout => checkout.Url?.Value)
         );
     }
 
@@ -88,6 +106,17 @@ public sealed class ExpiredCheckoutUrlTests(PostgresFixture postgres) : Database
 
         Assert.Equal(MoreThanOneBatch, runs.Sum());
         Assert.All(await Postgres.CheckoutsAsync(), checkout => Assert.Null(checkout.Url));
+    }
+
+    private async Task SetStatusAsync(CheckoutStatus status)
+    {
+        await using var scope = Postgres.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        await context.Set<Checkout>()
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(checkout => checkout.Status, status),
+                TestContext.Current.CancellationToken
+            );
     }
 
     private async Task<long> ClearAsync()

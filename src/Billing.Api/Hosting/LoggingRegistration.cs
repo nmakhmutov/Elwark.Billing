@@ -18,12 +18,19 @@ internal static class LoggingRegistration
             builder.Logging.ClearProviders();
             builder.Services.AddSerilog(
                 (services, logger) => logger
-                    .ConfigureApiLogging(builder.Environment.EnvironmentName)
+                    .EnrichApiLogging(builder.Environment.EnvironmentName)
                     .ReadFrom.Configuration(builder.Configuration)
                     .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
-                    .ReadFrom.Services(services)
                     .Enrich.With<RequestScopeEnricher>()
-                    .Filter.ByExcluding(static entry => entry.Exception is not null)
+                    .WriteTo.Sink(
+                        new SafeLogSink(
+                            new LoggerConfiguration()
+                                .MinimumLevel.Verbose()
+                                .WriteApiConsole(builder.Environment.EnvironmentName)
+                                .ReadFrom.Services(services)
+                                .CreateLogger()
+                        )
+                    )
                     .Filter.ByExcluding(Matching.FromSource("Microsoft.AspNetCore"))
                     .Filter.ByExcluding(Matching.FromSource("Microsoft.EntityFrameworkCore"))
                     .Filter.ByExcluding(Matching.FromSource("Microsoft.Extensions.Diagnostics.HealthChecks"))
@@ -40,18 +47,32 @@ internal static class LoggingRegistration
 
     extension(IHostEnvironment? environment)
     {
-        internal void LogStartupFailure(Exception exception)
+        internal void LogHostFailure(Exception exception, bool started)
         {
             var name = environment?.EnvironmentName
                 ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
                 ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
                 ?? Environments.Production;
-            using var logger = new LoggerConfiguration().ConfigureApiLogging(name).CreateLogger();
+            using var logger = new LoggerConfiguration()
+                .EnrichApiLogging(name)
+                .WriteApiConsole(name)
+                .CreateLogger();
+            logger.LogFailure(exception, started);
+        }
+    }
+
+    extension(Serilog.ILogger logger)
+    {
+        internal void LogFailure(Exception exception, bool started)
+        {
+            var type = exception.GetType().Name;
             var reasons = exception.OptionsFailures;
-            if (reasons.IsEmpty)
-                logger.Fatal("API startup failed");
+            if (started)
+                logger.Fatal("API failed after start: {ExceptionType:l}", type);
+            else if (reasons.IsEmpty)
+                logger.Fatal("API startup failed: {ExceptionType:l}", type);
             else
-                logger.Fatal("API startup failed: {Reasons}", string.Join(' ', reasons));
+                logger.Fatal("API startup failed: {ExceptionType:l} {Reasons:l}", type, string.Join(' ', reasons));
         }
     }
 
@@ -70,12 +91,13 @@ internal static class LoggingRegistration
 
     extension(LoggerConfiguration logger)
     {
-        private LoggerConfiguration ConfigureApiLogging(string environment)
-        {
+        private LoggerConfiguration EnrichApiLogging(string environment) =>
             logger.Enrich
                 .WithProperty(nameof(ApplicationName), ApplicationName)
                 .Enrich.WithProperty("Environment", environment);
 
+        private LoggerConfiguration WriteApiConsole(string environment)
+        {
             return string.Equals(environment, Environments.Development, StringComparison.OrdinalIgnoreCase)
                 ? logger.WriteTo.Console(
                     outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj} {Properties:j}{NewLine}"

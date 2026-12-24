@@ -6,6 +6,7 @@ image:
 identityAuthority: ""
 identityTokenEndpoint: ""
 publicHost: ""
+products: []
 connectionSecret: ""
 migrationSecret: ""
 tlsSecret: ""

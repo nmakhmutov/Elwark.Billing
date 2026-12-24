@@ -24,6 +24,7 @@ public sealed class DomainArchitectureTests
         var roots = typeof(AggregateRoot).Assembly.GetTypes()
             .Where(type => type.BaseType == typeof(AggregateRoot))
             .ToArray();
+        Assert.NotEmpty(roots);
         foreach (var root in roots)
         {
             Assert.True(root.IsSealed);
@@ -60,6 +61,7 @@ public sealed class DomainArchitectureTests
                 || type.CustomAttributes.Any(attribute =>
                     attribute.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute"))
             .ToArray();
+        Assert.NotEmpty(results);
         foreach (var result in results)
         {
             Assert.Contains(result.CustomAttributes, attribute =>
@@ -116,6 +118,7 @@ public sealed class DomainArchitectureTests
             .GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
         Assert.All(baseConstructors, constructor => Assert.True(constructor.IsFamilyAndAssembly));
+        Assert.NotEmpty(exceptions);
         Assert.All(exceptions, type =>
         {
             Assert.True(type.IsSealed);

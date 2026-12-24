@@ -1,6 +1,6 @@
 # Elwark.Billing
 
-Сервис платежей Elwark на .NET 11. На этапе [L1](docs/PLAN.md#l1-каркас) работают запуск API и Worker, миграция PostgreSQL, проверки состояния и политики доступа. Каталог, оформление покупки и тестовая страница оплаты относятся к L2.
+Сервис платежей Elwark на .NET 11. Работают запуск API и Worker, миграция PostgreSQL, проверки состояния, политики доступа, каталог, оформление покупки (`CheckoutService` на внутреннем gRPC-порту) и тестовая страница оплаты. События провайдера и заказы ещё не реализованы: кнопки страницы пока ничего не меняют.
 
 ## Локальный запуск
 
@@ -17,7 +17,7 @@ Compose запускает PostgreSQL 18, применяет миграцию о
 | API | [localhost:5080/readyz](http://127.0.0.1:5080/readyz) | Доступна БД и нет неприменённых миграций |
 | Worker | [localhost:5082/readyz](http://127.0.0.1:5082/readyz) | Состояние планировщика Quartz |
 
-На тех же портах `/healthz` проверяет процесс. Ответы проверок содержат только `Healthy` или `Unhealthy`. Публичный HTTP-порт Api — 8080, внутренний gRPC-порт — 8081; запрос не на тот порт получает 404. Вне Development внутренний порт принимает только TLS 1.3. Порт `127.0.0.1:5081` выделен для локального gRPC по HTTP/2. Бизнес-методы подключаются поэтапно с L2. Внутренние вызовы в Kubernetes используют TLS 1.3.
+На тех же портах `/healthz` проверяет процесс. Ответы проверок содержат только `Healthy` или `Unhealthy`. Публичный HTTP-порт Api — 8080, внутренний gRPC-порт — 8081; запрос не на тот порт получает 404. Вне Development внутренний порт принимает только TLS 1.3. Порт `127.0.0.1:5081` выделен для локального gRPC по HTTP/2. Бизнес-методы подключаются поэтапно. Внутренние вызовы в Kubernetes используют TLS 1.3.
 
 ## Конфигурация
 
@@ -32,12 +32,17 @@ Compose запускает PostgreSQL 18, применяет миграцию о
 | `Ingress__Mode`, `Ingress__KnownProxies`, `Ingress__KnownNetworks` | По умолчанию `Direct`. За доверенным прокси задайте `TrustedProxy` и адреса или сети прокси |
 | `Timeout__*`, `RateLimit__*`, `RequestLimit__*`, `Health__*` | Бюджеты запросов и проверок. Значения по умолчанию рабочие |
 | `Billing__Providers__Fake__Enabled` | По умолчанию выключено. Значение `true` допускается только в Development и Staging. В локальном Compose включено |
+| `Billing__PublicOrigin` | Публичный origin сервиса, из него строится адрес тестовой страницы оплаты. Обязателен при включённом тестовом провайдере, вне Development только HTTPS |
+| `Billing__Products__<n>__Id`, `__ClientId`, `__ReturnOrigins__<m>` | Продукты: идентификатор, клиент Identity и разрешённые origin для `return_url`. Вне Development только HTTPS. Без записей `CheckoutService` никого не пускает |
+| `Timeout__GrpcCheckoutSeconds` | Бюджет методов `CheckoutService`, по умолчанию 20 секунд |
 | `Maintenance__Endpoint` | Worker: адрес внутреннего gRPC-порта Api. Вне Development только HTTPS |
 | `Maintenance__RootCertificatePem` | Worker: корневой сертификат в PEM, если сертификат gRPC выпущен частным центром. Необязателен. Заменяет системное доверие только для вызовов Api, проверки имени и цепочки остаются |
 | `MachineTokens__Endpoint` | Worker: HTTPS-адрес выдачи токенов Identity |
 | `MachineTokens__ClientSecret` | Worker: секрет клиента `elwark.billing.worker`, тот же, что `Oidc__Clients__BillingWorker__ClientSecret` в Identity |
 | `MachineTokens__ClientId` | Всегда `elwark.billing.worker`, другое значение не принимается |
 | `Worker__ClearExpiredCheckoutUrlsInterval` | Период очистки просроченных ссылок оплаты, по умолчанию `00:05:00` |
+
+`CheckoutService` требует машинный токен продукта: аудитория `billing`, scope `billing.checkout`, `gty=client_credentials`, `sub` равен `client_id`, без `act`. Продукт видит, покупает и читает только своё. В Development миграция добавляет тестовую позицию `folio.pro.v1.seats-1`, не меняя существующие записи.
 
 API принимает подписанные ES384 токены доступа с опубликованным `kid`. Политика чтения чеков требует клиента `elwark.identity.api`, аудиторию `billing` и scope `billing.receipts.read`. Для делегированных вызовов Backoffice подготовлены аудитория `billing-admin` и scopes `billing.admin.read`, `billing.admin.write`. Чтение доступно ролям `billing.viewer` и `billing.admin`, запись только `billing.admin`. Выдача этих делегированных токенов в Identity и административные методы Billing остаются частью интеграции L6.
 
@@ -67,4 +72,4 @@ timeout 300 dotnet list Elwark.Billing.slnx package --vulnerable --include-trans
 - `tlsSecret` содержит `tls.crt` и `tls.key` для внутреннего gRPC. Сертификат должен включать имя сервиса `<release>-api`.
 - `workerSecret` содержит `MachineTokens__ClientSecret` и, если сертификат из `tlsSecret` выпущен частным центром, `Maintenance__RootCertificatePem`.
 - `identityTokenEndpoint` задаёт HTTPS-адрес выдачи токенов, например `https://identity.example.com/connect/token`. `Maintenance__Endpoint` чарт строит сам: `https://<release>-api:8081`.
-- По умолчанию выбрано окружение Production. Для тестовой конфигурации используйте `environment=Staging` и `fakeEnabled=true`.
+- По умолчанию выбрано окружение Production. Для тестовой конфигурации используйте `environment=Staging` и `fakeEnabled=true`. Продукты задаются списком `products` с полями `id`, `clientId`, `returnOrigins`. Список обязателен в любом окружении, и у каждого продукта должен быть хотя бы один `returnOrigins`, иначе шаблон не рендерится. Хосты origin записываются в ASCII (для национальных доменов — punycode).

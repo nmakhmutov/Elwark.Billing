@@ -1,7 +1,7 @@
 using Billing.Application;
 using Billing.Domain;
+using Billing.Domain.Offers;
 using Billing.Infrastructure.Persistence;
-using Billing.Infrastructure.Persistence.Entities;
 using Billing.Integration.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,10 +92,10 @@ public sealed class UnitOfWorkTests(PostgresFixture postgres) : DatabaseTest(pos
         var outcome = await unitOfWork.ExecuteAsync(
             async token =>
             {
-                var offer = await context.Set<OfferRow>().SingleAsync(token);
+                var offer = await context.Set<Offer>().SingleAsync(token);
                 await using var other = Postgres.CreateScope();
                 await other.ServiceProvider.GetRequiredService<BillingDbContext>()
-                    .Set<OfferRow>()
+                    .Set<Offer>()
                     .ExecuteUpdateAsync(set => set.SetProperty(x => x.Active, true), token);
                 context.Entry(offer).Property(x => x.ProductId).CurrentValue = new ProductId("folio");
 
@@ -120,15 +120,15 @@ public sealed class UnitOfWorkTests(PostgresFixture postgres) : DatabaseTest(pos
         await unitOfWork.ExecuteAsync(
             async token =>
             {
-                var offer = await context.Set<OfferRow>().SingleAsync(token);
-                context.Entry(offer).Property(x => x.Active).CurrentValue = true;
+                var offer = await context.Set<Offer>().SingleAsync(token);
+                context.Entry(offer).Property(x => x.Active).CurrentValue = false;
 
                 return offer.Sku;
             },
             cancellationToken
         );
 
-        var saved = await context.Set<OfferRow>().SingleAsync(cancellationToken);
+        var saved = await context.Set<Offer>().SingleAsync(cancellationToken);
         Assert.NotEqual(version, saved.Version);
     }
 
@@ -198,7 +198,7 @@ public sealed class UnitOfWorkTests(PostgresFixture postgres) : DatabaseTest(pos
         await using var scope = Postgres.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
 
-        var count = await context.Set<OfferRow>().CountAsync(TestContext.Current.CancellationToken);
+        var count = await context.Set<Offer>().CountAsync(TestContext.Current.CancellationToken);
 
         return count;
     }

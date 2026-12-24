@@ -1,5 +1,4 @@
 using Google.Protobuf;
-using Grpc.Core;
 using DomainEventId = Billing.Domain.EventId;
 
 namespace Elwark.Contracts.Common.V1;
@@ -20,7 +19,7 @@ public sealed partial class EventId
         (id ?? new EventId()).ToDomain();
 
     public DomainEventId ToDomain() =>
-        TryToDomain() ?? throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid event_id."));
+        TryToDomain() ?? throw "event_id".ToInvalidArgument();
 
     public DomainEventId? TryToDomain() =>
         Value.Length == UuidLength && new Guid(Value.Span, true) is var id && id != Guid.Empty

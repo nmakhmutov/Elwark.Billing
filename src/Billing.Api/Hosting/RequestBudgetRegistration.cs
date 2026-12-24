@@ -29,6 +29,10 @@ internal static class RequestBudgetRegistration
                     TimeoutStatusCode = StatusCodes.Status503ServiceUnavailable
                 });
                 options.AddPolicy(
+                    RequestTimeoutPolicies.Checkout,
+                    TimeSpan.FromSeconds(timeouts.Value.GrpcCheckoutSeconds)
+                );
+                options.AddPolicy(
                     RequestTimeoutPolicies.Maintenance,
                     TimeSpan.FromSeconds(timeouts.Value.GrpcMaintenanceSeconds)
                 );

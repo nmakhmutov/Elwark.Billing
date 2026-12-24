@@ -43,6 +43,26 @@ spec:
               value: {{ required "publicHost is required" $.Values.publicHost | quote }}
             - name: Network__GrpcAllowedHosts
               value: "{{ $.Release.Name }}-api,{{ $.Release.Name }}-api.{{ $.Release.Namespace }},{{ $.Release.Name }}-api.{{ $.Release.Namespace }}.svc,{{ $.Release.Name }}-api.{{ $.Release.Namespace }}.svc.cluster.local"
+            {{- if $.Values.fakeEnabled }}
+            - name: Billing__PublicOrigin
+              value: {{ printf "https://%s" $.Values.publicHost | quote }}
+            {{- end }}
+            {{- if not $.Values.products }}
+            {{- fail "products must list at least one product" }}
+            {{- end }}
+            {{- range $index, $product := $.Values.products }}
+            {{- if not $product.returnOrigins }}
+            {{- fail (printf "products[%d].returnOrigins must list at least one origin" $index) }}
+            {{- end }}
+            - name: Billing__Products__{{ $index }}__Id
+              value: {{ required "products[].id is required" $product.id | quote }}
+            - name: Billing__Products__{{ $index }}__ClientId
+              value: {{ required "products[].clientId is required" $product.clientId | quote }}
+            {{- range $position, $origin := $product.returnOrigins }}
+            - name: Billing__Products__{{ $index }}__ReturnOrigins__{{ $position }}
+              value: {{ $origin | quote }}
+            {{- end }}
+            {{- end }}
             {{- else }}
             {{- include "billing.hostEnvironment" $.Values | nindent 12 }}
             {{- include "billing.worker" $ | nindent 12 }}

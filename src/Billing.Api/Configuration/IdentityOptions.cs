@@ -11,6 +11,9 @@ public sealed class IdentityOptions
 
     internal string Issuer => new Uri(Authority).AbsoluteUri;
 
+    internal string Page(string path) =>
+        new Uri(new Uri(Issuer.TrimEnd('/') + "/"), path).AbsoluteUri;
+
     internal sealed class Validator : IValidateOptions<IdentityOptions>
     {
         public ValidateOptionsResult Validate(string? name, IdentityOptions options) =>

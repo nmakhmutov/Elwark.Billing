@@ -71,7 +71,7 @@ public sealed class ResultArchitectureTests
                 {
                     var publicFactories = factories.Where(factory => factory.IsPublic).ToArray();
                     Assert.NotEmpty(publicFactories);
-                    if (publicFactories.Length == 1 && type != typeof(Failure.Invalid))
+                    if (publicFactories.Length == 1)
                         Assert.NotEmpty(publicFactories[0].GetParameters());
                 }
                 else

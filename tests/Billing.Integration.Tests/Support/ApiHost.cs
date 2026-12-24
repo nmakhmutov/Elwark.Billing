@@ -128,9 +128,33 @@ internal sealed class ApiHost : IAsyncDisposable
             cancellationToken: TestContext.Current.CancellationToken
         ).ResponseAsync;
 
-    public Task<ListOffersResponse> MaintenanceAsync(SecurityTokenDescriptor token) =>
+    public Task<GetReceiptResponse> MaintenanceAsync(SecurityTokenDescriptor token) =>
+        new ReceiptsService.ReceiptsServiceClient(_channel).GetReceiptAsync(
+            new GetReceiptRequest(),
+            Headers(token),
+            cancellationToken: TestContext.Current.CancellationToken
+        ).ResponseAsync;
+
+    public Task<ListOffersResponse> ListOffersAsync(SecurityTokenDescriptor token, ListOffersRequest request) =>
         new CheckoutService.CheckoutServiceClient(_channel).ListOffersAsync(
-            new ListOffersRequest(),
+            request,
+            Headers(token),
+            cancellationToken: TestContext.Current.CancellationToken
+        ).ResponseAsync;
+
+    public Task<CreateCheckoutResponse> CreateCheckoutAsync(
+        SecurityTokenDescriptor token,
+        CreateCheckoutRequest request
+    ) =>
+        new CheckoutService.CheckoutServiceClient(_channel).CreateCheckoutAsync(
+            request,
+            Headers(token),
+            cancellationToken: TestContext.Current.CancellationToken
+        ).ResponseAsync;
+
+    public Task<GetCheckoutResponse> GetCheckoutAsync(SecurityTokenDescriptor token, GetCheckoutRequest request) =>
+        new CheckoutService.CheckoutServiceClient(_channel).GetCheckoutAsync(
+            request,
             Headers(token),
             cancellationToken: TestContext.Current.CancellationToken
         ).ResponseAsync;
@@ -180,7 +204,14 @@ internal sealed class ApiHost : IAsyncDisposable
             ["Network:GrpcPort"] = _ports.Grpc.ToString(),
             ["Kestrel:Endpoints:Health:Url"] = $"{Loopback}:{_ports.Public}",
             ["Kestrel:Endpoints:Grpc:Url"] = $"{Loopback}:{_ports.Grpc}",
-            ["Kestrel:Endpoints:Grpc:Protocols"] = "Http2"
+            ["Kestrel:Endpoints:Grpc:Protocols"] = "Http2",
+            ["Billing:PublicOrigin"] = $"{Loopback}:{_ports.Public}",
+            ["Billing:Products:0:Id"] = TestProducts.Folio,
+            ["Billing:Products:0:ClientId"] = TestProducts.FolioClient,
+            ["Billing:Products:0:ReturnOrigins:0"] = TestProducts.FolioOrigin,
+            ["Billing:Products:1:Id"] = TestProducts.Fit,
+            ["Billing:Products:1:ClientId"] = TestProducts.FitClient,
+            ["Billing:Products:1:ReturnOrigins:0"] = TestProducts.FitOrigin
         });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.AddBillingApi();
@@ -199,7 +230,6 @@ internal sealed class ApiHost : IAsyncDisposable
         _app.MapBillingEndpoints();
         _app.MapGrpcService<OperationsProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
         _app.MapGrpcService<ReceiptsProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
-        _app.MapGrpcService<MaintenanceProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
         MapHttpProbes(_app);
         _channel = GrpcChannel.ForAddress($"{Loopback}:{_ports.Grpc}");
         await _app.StartAsync(TestContext.Current.CancellationToken);

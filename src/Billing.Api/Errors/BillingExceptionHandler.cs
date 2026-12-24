@@ -6,7 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Api.Errors;
 
-internal sealed class BillingExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
+internal sealed partial class BillingExceptionHandler(
+    IProblemDetailsService problems,
+    ILogger<BillingExceptionHandler> logger
+) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext context,
@@ -23,6 +26,8 @@ internal sealed class BillingExceptionHandler(IProblemDetailsService problems) :
 
         var problem = ToProblem(exception);
         context.Response.StatusCode = problem.Status!.Value;
+        if (problem.Status >= StatusCodes.Status500InternalServerError)
+            LogUnexpectedFailure(exception.GetType().Name, context.TraceIdentifier);
 
         await problems.WriteAsync(
             new ProblemDetailsContext { HttpContext = context, ProblemDetails = problem, Exception = exception }
@@ -43,4 +48,7 @@ internal sealed class BillingExceptionHandler(IProblemDetailsService problems) :
                 StatusCodes.Status503ServiceUnavailable.ToProblemDetails(),
             _ => StatusCodes.Status500InternalServerError.ToProblemDetails()
         };
+
+    [LoggerMessage(LogLevel.Error, "Request failed with {ExceptionType} (trace {TraceId})")]
+    private partial void LogUnexpectedFailure(string exceptionType, string traceId);
 }

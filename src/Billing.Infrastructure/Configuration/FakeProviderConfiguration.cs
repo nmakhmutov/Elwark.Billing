@@ -9,7 +9,7 @@ internal static class FakeProviderConfiguration
 
     extension(IHostApplicationBuilder builder)
     {
-        public void ValidateFakeProvider()
+        public bool ValidateFakeProvider()
         {
             var flag = builder.Configuration[EnabledKey] ?? bool.FalseString;
             if (!bool.TryParse(flag, out var enabled))
@@ -17,6 +17,8 @@ internal static class FakeProviderConfiguration
 
             if (enabled && !builder.Environment.IsDevelopment() && !builder.Environment.IsStaging())
                 throw new InvalidOperationException("FakeProvider is only allowed in Development and Staging.");
+
+            return enabled;
         }
     }
 }

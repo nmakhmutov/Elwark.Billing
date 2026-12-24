@@ -1,3 +1,4 @@
+using Billing.Domain.Checkouts;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -15,9 +16,9 @@ internal static class DbUpdateExceptionExtensions
                 SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: { } name
             }
             && exception.Entries.Any(entry => entry.State is EntityState.Added or EntityState.Modified
-                && (entry.Entity is CheckoutRow
-                    && model.Matches(typeof(CheckoutRow), name, nameof(CheckoutRow.ProductId),
-                        nameof(CheckoutRow.AccountId), nameof(CheckoutRow.IdempotencyKey))
+                && (entry.Entity is Checkout
+                    && model.Matches(typeof(Checkout), name, nameof(Checkout.ProductId),
+                        nameof(Checkout.AccountId), nameof(Checkout.IdempotencyKey))
                     || entry.Entity is ProviderEventRow
                     && model.Matches(typeof(ProviderEventRow), name, nameof(ProviderEventRow.ProviderId),
                         nameof(ProviderEventRow.ProviderEventId))

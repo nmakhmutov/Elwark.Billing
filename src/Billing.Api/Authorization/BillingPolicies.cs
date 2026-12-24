@@ -6,6 +6,7 @@ internal static class BillingPolicies
     public const string ReadOperations = "billing.admin.read";
     public const string WriteOperations = "billing.admin.write";
     public const string Maintenance = "billing.maintenance";
+    public const string Checkout = "billing.checkout";
     public const string MachineAudience = "billing";
     public const string StaffAudience = "billing-admin";
     public const string MaintenanceAudience = "billing-maintenance";

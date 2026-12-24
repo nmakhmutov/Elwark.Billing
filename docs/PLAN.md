@@ -245,7 +245,17 @@ timeout 600 docker build -t elwark-billing .
 
 ### Billing-003. Каталог и оплата на FakeProvider (L2)
 
-Зависит: L1, Contracts-007 (теги proto), для вызовов от продуктов — Identity-009. Агрегаты `Checkout` и `Order` создаются здесь; исходы команд — закрытые union.
+**[x] Готово 2026-12-24.** Release без предупреждений, 708 тестов, Compose и Helm проверены, замечания критического ревью закрыты.
+
+- **Кто вызывает.** `CheckoutService` доступен клиентам из `Billing:Products` (аудитория `billing`, право `billing.checkout`). Продукт видит только свои предложения и сессии, `return_url` должен быть из его списка. Identity ещё не выдаёт `billing.checkout`.
+- **Цена.** У SKU не больше одной активной цены на страну и одной базовой.
+- **Ключ повтора.** Тот же ключ с другим SKU, страной или адресом возврата — конфликт. Ключ оплаченной сессии закрыт навсегда.
+- **Провайдер.** Вызывается вне транзакции, получает срок сессии. Повторный вызов допускается, только если провайдер возвращает ту же сессию по `checkout_id`.
+- **Порядок блокировок.** Advisory lock ключа, `checkouts`, `offers`, `providers`.
+- **Перенесено в Billing-004.** Агрегат `Order` и действия кнопок страницы fake.
+- **Каталог для staging.** Сид работает только в Development, данные для staging добавляет Billing-005.
+
+Зависит: L1, Contracts-007 (теги proto), для вызовов от продуктов — Identity-009. Исходы команд — закрытые union.
 
 Файлы: `Offers`/`OfferPrices` (домен и EF), `CheckoutService` (`ListOffers`, `CreateCheckout`, `GetCheckout`), интерфейс `IPaymentProvider` (create checkout, нормализация события), `FakeProvider` (адаптер), страницы `/fake-checkout/{id}` (Razor Pages или minimal API с серверным HTML) со ссылками на правовые документы Identity, сидер тестовых SKU для Development (`folio.pro.v1.seats-1`), проверка идемпотентности и окна 15 минут.
 

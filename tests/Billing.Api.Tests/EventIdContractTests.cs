@@ -1,3 +1,4 @@
+using Elwark.Contracts;
 using Elwark.Contracts.Billing.Admin.V1;
 using Google.Protobuf;
 using Grpc.Core;
@@ -39,7 +40,7 @@ public sealed class EventIdContractTests
         var value = wire.TryToDomain();
 
         Assert.Null(value);
-        var error = Assert.Throws<RpcException>(() => wire.ToDomain());
+        var error = Assert.Throws<InvalidWireValueException>(() => wire.ToDomain());
         Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
     }
 
@@ -51,7 +52,7 @@ public sealed class EventIdContractTests
         var value = wire.TryToDomain();
 
         Assert.Null(value);
-        var error = Assert.Throws<RpcException>(() => wire.ToDomain());
+        var error = Assert.Throws<InvalidWireValueException>(() => wire.ToDomain());
         Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
     }
 
@@ -64,7 +65,7 @@ public sealed class EventIdContractTests
     [Fact]
     public void ToDomain_MissingId_Throws()
     {
-        var error = Assert.Throws<RpcException>(() => WireEventId.ToDomain(null));
+        var error = Assert.Throws<InvalidWireValueException>(() => WireEventId.ToDomain(null));
 
         Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
     }

@@ -1,0 +1,43 @@
+@page "/fake-checkout/{id:guid}"
+@model FakeCheckoutModel
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Тестовая оплата</title>
+    <style nonce="@Model.Nonce">
+        body { font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem; }
+        form { display: inline-block; margin: 0 .5rem .5rem 0; }
+        button { font: inherit; padding: .5rem 1rem; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Тестовая оплата</h1>
+    <p>Деньги не списываются: это тестовый провайдер.</p>
+    <p>Товар: @Model.Checkout.Sku</p>
+    <p>Сумма: @Model.Checkout.DisplayPrice</p>
+    @if (Model.Checkout.IsOpen)
+    {
+        <form method="post" action="/fake-checkout/@Model.CheckoutId/pay" asp-antiforgery="true">
+            <button type="submit" disabled="@(!Model.Checkout.CanPay)">Оплатить</button>
+        </form>
+        <form method="post" action="/fake-checkout/@Model.CheckoutId/decline" asp-antiforgery="true">
+            <button type="submit" disabled="@(!Model.Checkout.CanPay)">Отклонить</button>
+        </form>
+        <form method="post" action="/fake-checkout/@Model.CheckoutId/refund" asp-antiforgery="true">
+            <button type="submit" disabled="@(!Model.Checkout.CanRefund)">Вернуть деньги</button>
+        </form>
+    }
+    else
+    {
+        <p role="status">Сессия оплаты недоступна: срок истёк или попытка не состоялась.</p>
+    }
+    <p>
+        <a href="@Model.TermsUrl" rel="noreferrer">Условия использования</a> ·
+        <a href="@Model.PrivacyUrl" rel="noreferrer">Политика конфиденциальности</a>
+    </p>
+</main>
+</body>
+</html>

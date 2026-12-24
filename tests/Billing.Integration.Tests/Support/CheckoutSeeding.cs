@@ -1,5 +1,6 @@
+using Billing.Domain.Checkouts;
+using Billing.Domain.Extensions;
 using Billing.Infrastructure.Persistence;
-using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,18 +18,19 @@ internal static class CheckoutSeeding
         {
             await using var scope = postgres.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var expiresAt = TimeProvider.System.UtcNow + expiresIn;
             foreach (var index in Enumerable.Range(0, count))
-                context.AddCheckout($"{prefix}-{index}", Url, expiresIn);
+                context.AddCheckout($"{prefix}-{index}", url: Url, expiresAt: expiresAt);
 
             await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        internal async Task<List<CheckoutRow>> CheckoutsAsync()
+        internal async Task<List<Checkout>> CheckoutsAsync()
         {
             await using var scope = postgres.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
 
-            var checkouts = await context.Set<CheckoutRow>()
+            var checkouts = await context.Set<Checkout>()
                 .AsNoTracking()
                 .OrderBy(checkout => checkout.IdempotencyKey)
                 .ToListAsync(TestContext.Current.CancellationToken);

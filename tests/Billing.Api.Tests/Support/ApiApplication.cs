@@ -20,6 +20,9 @@ internal static class ApiApplication
             });
             builder.Configuration[PostgresConnectionSettings.ConnectionStringKey] = ConnectionString;
             builder.Configuration["Billing:Identity:Authority"] = Authority;
+            builder.Configuration["Billing:Products:0:Id"] = "folio";
+            builder.Configuration["Billing:Products:0:ClientId"] = "elwark.folio.api";
+            builder.Configuration["Billing:Products:0:ReturnOrigins:0"] = "https://folio.example.test";
             builder.AddBillingApi();
             var app = builder.Build();
             app.MapBillingEndpoints();

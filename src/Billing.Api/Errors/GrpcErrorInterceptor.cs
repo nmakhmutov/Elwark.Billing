@@ -1,4 +1,5 @@
 using Billing.Domain;
+using Elwark.Contracts;
 using Elwark.Contracts.Common.V1;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Api.Errors;
 
-internal sealed class GrpcErrorInterceptor : Interceptor
+internal sealed partial class GrpcErrorInterceptor(ILogger<GrpcErrorInterceptor> logger) : Interceptor
 {
     public override Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
         TRequest request,
@@ -56,7 +57,11 @@ internal sealed class GrpcErrorInterceptor : Interceptor
         }
         catch (Exception exception) when (exception is not ErrorDetail.GrpcProtocolException)
         {
-            throw Translate(context, exception);
+            var error = Translate(context, exception);
+            if (error.StatusCode is StatusCode.Internal or StatusCode.Unavailable)
+                LogUnexpectedFailure(exception.GetType().Name, context.GetHttpContext().TraceIdentifier);
+
+            throw error;
         }
     }
 
@@ -67,6 +72,10 @@ internal sealed class GrpcErrorInterceptor : Interceptor
                 StatusCode.DeadlineExceeded.ToRpcException(context),
             OperationCanceledException when context.CancellationToken.IsCancellationRequested =>
                 StatusCode.Cancelled.ToRpcException(context),
+            InvalidWireValueException wire => StatusCode.InvalidArgument.ToRpcException(
+                context,
+                violations: [new FieldViolation { Field = wire.Field, Rule = wire.Rule }]
+            ),
             RpcException rpc => rpc.StatusCode.ToRpcException(context),
             BadHttpRequestException badRequest => badRequest.StatusCode.ToGrpc().ToRpcException(context),
             DbUpdateConcurrencyException => StatusCode.Aborted.ToRpcException(context),
@@ -81,4 +90,7 @@ internal sealed class GrpcErrorInterceptor : Interceptor
         {
             RequestTimeoutToken.IsCancellationRequested: true
         };
+
+    [LoggerMessage(LogLevel.Error, "Call failed with {ExceptionType} (trace {TraceId})")]
+    private partial void LogUnexpectedFailure(string exceptionType, string traceId);
 }

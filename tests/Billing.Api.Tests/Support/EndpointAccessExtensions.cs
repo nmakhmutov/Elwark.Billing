@@ -15,7 +15,8 @@ internal static class EndpointAccessExtensions
         BillingPolicies.ReadReceipts,
         BillingPolicies.ReadOperations,
         BillingPolicies.WriteOperations,
-        BillingPolicies.Maintenance
+        BillingPolicies.Maintenance,
+        BillingPolicies.Checkout
     ];
 
     extension(WebApplication app)

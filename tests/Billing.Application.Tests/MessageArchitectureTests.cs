@@ -16,6 +16,7 @@ public sealed class MessageArchitectureTests
             .Where(type => type.IsAssignableTo(typeof(ICommand)) || type.GetInterfaces().Any(IsMessage))
             .ToArray();
 
+        Assert.NotEmpty(messages);
         Assert.All(messages, AssertMessageContract);
     }
 

@@ -6,6 +6,7 @@ namespace Billing.Integration.Tests.Api.Security;
 
 public sealed class AuthorizationTests : IAsyncLifetime
 {
+    private static readonly DateTime LongExpired = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private ApiHost _host = null!;
 
     public async ValueTask InitializeAsync() =>
@@ -303,9 +304,9 @@ public sealed class AuthorizationTests : IAsyncLifetime
     public async Task Authorize_ExpiredToken_ReturnsUnauthenticated()
     {
         var token = TestTokens.Staff();
-        var now = TimeProvider.System.GetUtcNow().UtcDateTime;
-        token.NotBefore = now.AddMinutes(-2);
-        token.Expires = now.AddMinutes(-1);
+        token.IssuedAt = LongExpired;
+        token.NotBefore = LongExpired;
+        token.Expires = LongExpired.AddMinutes(1);
 
         var error = await Assert.ThrowsAsync<RpcException>(() => _host.ReadAsync(token));
 

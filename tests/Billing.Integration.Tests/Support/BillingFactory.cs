@@ -29,6 +29,7 @@ internal sealed class BillingFactory(
                 [PostgresConnectionSettings.ConnectionStringKey] = connectionString,
                 ["Billing:Identity:Authority"] = authority,
                 ["Billing:Providers:Fake:Enabled"] = fake.ToString(),
+                ["Billing:PublicOrigin"] = "https://localhost",
                 ["Network:PublicHost"] = "localhost",
                 ["Network:GrpcAllowedHosts"] = "localhost",
                 ["Kestrel:Endpoints:Health:Url"] = "http://*:8080",

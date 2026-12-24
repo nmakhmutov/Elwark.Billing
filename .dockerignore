@@ -5,6 +5,7 @@
 !Directory.Packages.props
 !contracts/proto/**/*.proto
 !src/**/*.cs
+!src/**/*.cshtml
 !src/**/*.csproj
 !src/**/appsettings.json
 !src/**/*.sql

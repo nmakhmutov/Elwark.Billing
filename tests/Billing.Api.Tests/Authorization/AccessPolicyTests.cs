@@ -13,6 +13,7 @@ public sealed class AccessPolicyTests
     private const string OtherClient = "elwark.fit.worker";
     private const string Identity = "elwark.identity.api";
     private const string Backoffice = "elwark.backoffice.web";
+    private const string Product = "elwark.folio.api";
     private const string BackofficeActor = "{\"sub\":\"elwark.backoffice.web\"}";
     private const string StaffSubject = "1234";
     private const string StaffSession = "019f0000-0000-7000-8000-000000000001";
@@ -160,6 +161,78 @@ public sealed class AccessPolicyTests
 
         Assert.False(result.Succeeded);
     }
+
+    [Fact]
+    public async Task Checkout_ProductToken_Succeeds()
+    {
+        var principal = Principal(CheckoutClaims());
+
+        var result = await AuthorizeAsync(principal, BillingPolicies.Checkout);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("aud", BillingPolicies.StaffAudience)]
+    [InlineData("scope", "billing.receipts.read")]
+    [InlineData("client_id", Identity)]
+    [InlineData("sub", OtherClient)]
+    [InlineData("gty", "authorization_code")]
+    public async Task Checkout_WrongClaim_Fails(string type, string value)
+    {
+        var principal = Principal(
+        [
+            .. CheckoutClaims()
+                .Where(claim => claim.Type != type),
+            new Claim(type, value)
+        ]);
+
+        var result = await AuthorizeAsync(principal, BillingPolicies.Checkout);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("act", BackofficeActor)]
+    [InlineData("azp", OtherClient)]
+    [InlineData("aud", BillingPolicies.MaintenanceAudience)]
+    public async Task Checkout_ExtraClaim_Fails(string type, string value)
+    {
+        var principal = Principal([.. CheckoutClaims(), new Claim(type, value)]);
+
+        var result = await AuthorizeAsync(principal, BillingPolicies.Checkout);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task ReadReceipts_ProductToken_Fails()
+    {
+        var principal = Principal(CheckoutClaims());
+
+        var result = await AuthorizeAsync(principal, BillingPolicies.ReadReceipts);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task Checkout_IdentityReceiptsToken_Fails()
+    {
+        var principal = Principal(ReceiptsClaims());
+
+        var result = await AuthorizeAsync(principal, BillingPolicies.Checkout);
+
+        Assert.False(result.Succeeded);
+    }
+
+    private static Claim[] CheckoutClaims() =>
+    [
+        new("aud", BillingPolicies.MachineAudience),
+        new("client_id", Product),
+        new("sub", Product),
+        new("gty", "client_credentials"),
+        new("scope", "billing.checkout")
+    ];
 
     private static Claim[] ReceiptsClaims() =>
     [

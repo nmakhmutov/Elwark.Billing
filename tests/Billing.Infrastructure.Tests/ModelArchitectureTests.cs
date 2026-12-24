@@ -1,3 +1,6 @@
+using Billing.Domain.Checkouts;
+using Billing.Domain.Offers;
+using Billing.Domain.PaymentProviders;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -95,11 +98,10 @@ public sealed class ModelArchitectureTests
 
         Assert.Equal(
             [
-                (typeof(CheckoutRow), RowVersionColumn),
-                (typeof(OfferPriceRow), RowVersionColumn),
-                (typeof(OfferRow), RowVersionColumn),
+                (typeof(Checkout), RowVersionColumn),
+                (typeof(Offer), RowVersionColumn),
                 (typeof(OrderRow), RowVersionColumn),
-                (typeof(ProviderRow), RowVersionColumn)
+                (typeof(PaymentProvider), RowVersionColumn)
             ],
             tokens
         );
@@ -119,7 +121,11 @@ public sealed class ModelArchitectureTests
     private static IEnumerable<IProperty> Properties(IModel model) =>
         model
             .GetEntityTypes()
-            .SelectMany(entity => entity.GetDeclaredProperties());
+            .SelectMany(entity => entity
+                .GetDeclaredProperties()
+                .Concat(entity
+                    .GetDeclaredComplexProperties()
+                    .SelectMany(complex => complex.ComplexType.GetDeclaredProperties())));
 
     private static IEnumerable<string> SchemaNames(IModel model)
     {

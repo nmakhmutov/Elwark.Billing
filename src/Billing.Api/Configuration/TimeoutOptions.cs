@@ -14,6 +14,9 @@ internal sealed partial class TimeoutOptions
     public int GrpcMaintenanceSeconds { get; init; } = 120;
 
     [Range(1, 3_600)]
+    public int GrpcCheckoutSeconds { get; init; } = 20;
+
+    [Range(1, 3_600)]
     public int WebhookSeconds { get; init; } = 10;
 
     [OptionsValidator]

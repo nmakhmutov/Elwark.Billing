@@ -37,6 +37,21 @@ internal static class TestTokens
             }
         };
 
+    public static SecurityTokenDescriptor Product(string client = TestProducts.FolioClient) =>
+        new()
+        {
+            Issuer = BillingFactory.Issuer,
+            Audience = "billing",
+            TokenType = "at+jwt",
+            Claims = new Dictionary<string, object>
+            {
+                ["client_id"] = client,
+                ["sub"] = client,
+                ["gty"] = "client_credentials",
+                ["scope"] = "billing.checkout"
+            }
+        };
+
     public static SecurityTokenDescriptor Maintenance() =>
         new()
         {

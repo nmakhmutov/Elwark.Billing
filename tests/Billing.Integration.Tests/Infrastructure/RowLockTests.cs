@@ -1,6 +1,7 @@
 using Billing.Domain;
+using Billing.Domain.Checkouts;
+using Billing.Domain.Offers;
 using Billing.Infrastructure.Persistence;
-using Billing.Infrastructure.Persistence.Entities;
 using Billing.Integration.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,12 +20,12 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         await using var owner = Postgres.CreateScope();
         var ownerContext = owner.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var ownerTransaction = await ownerContext.Database.BeginTransactionAsync(cancellationToken);
-        await ownerContext.Set<OfferRow>().ForUpdate().ToListAsync(cancellationToken);
+        await ownerContext.Set<Offer>().ForUpdate().ToListAsync(cancellationToken);
         await using var other = Postgres.CreateScope();
         var context = other.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
-        var claimed = await context.Set<OfferRow>().SkipLocked().ToListAsync(cancellationToken);
+        var claimed = await context.Set<Offer>().SkipLocked().ToListAsync(cancellationToken);
 
         Assert.Empty(claimed);
     }
@@ -37,12 +38,12 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         await using var owner = Postgres.CreateScope();
         var ownerContext = owner.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var ownerTransaction = await ownerContext.Database.BeginTransactionAsync(cancellationToken);
-        await ownerContext.Set<OfferRow>().ForShare().ToListAsync(cancellationToken);
+        await ownerContext.Set<Offer>().ForShare().ToListAsync(cancellationToken);
         await using var other = Postgres.CreateScope();
         var context = other.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
-        var shared = await context.Set<OfferRow>().ForShare().ToListAsync(cancellationToken);
+        var shared = await context.Set<Offer>().ForShare().ToListAsync(cancellationToken);
 
         Assert.Single(shared);
     }
@@ -54,7 +55,7 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            context.Set<OfferRow>().ForUpdate().ToListAsync(TestContext.Current.CancellationToken));
+            context.Set<Offer>().ForUpdate().ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -64,8 +65,8 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         await using var scope = Postgres.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        var query = context.Set<OfferRow>()
-            .Join(context.Set<OfferPriceRow>(), offer => offer.Sku, price => price.Sku, (offer, price) => offer)
+        var query = context.Set<Offer>()
+            .Join(context.Set<OfferPrice>(), offer => offer.Sku, price => price.Sku, (offer, price) => offer)
             .ForUpdate();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync(cancellationToken));
@@ -80,7 +81,7 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            context.Set<OfferRow>().ForUpdate().AnyAsync(cancellationToken));
+            context.Set<Offer>().ForUpdate().AnyAsync(cancellationToken));
     }
 
     [Fact]
@@ -92,7 +93,7 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            context.Set<OfferRow>().ForUpdate().ForShare().ToListAsync(cancellationToken));
+            context.Set<Offer>().ForUpdate().ForShare().ToListAsync(cancellationToken));
     }
 
     [Fact]
@@ -103,7 +104,7 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
         var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Set<OfferRow>()
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Set<Offer>()
             .ForUpdate()
             .ExecuteUpdateAsync(set => set.SetProperty(x => x.Active, true), cancellationToken));
     }
@@ -112,7 +113,7 @@ public sealed class RowLockTests(PostgresFixture postgres) : DatabaseTest(postgr
     public async Task LockAdvisoryAsync_HeldKey_IsNotGrantedToAnotherTransaction()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var key = AdvisoryLockKey.ForCheckout(new ProductId("fit"), new AccountId(42), "request");
+        var key = AdvisoryLockKey.ForCheckout(new ProductId("fit"), new AccountId(42), new IdempotencyKey("request"));
         await using var owner = Postgres.CreateScope();
         var ownerContext = owner.ServiceProvider.GetRequiredService<BillingDbContext>();
         await using var ownerTransaction = await ownerContext.Database.BeginTransactionAsync(cancellationToken);

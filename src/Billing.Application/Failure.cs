@@ -21,7 +21,29 @@ public closed record Failure(FailureKind Kind, string Code)
     {
         public static Invalid ValidationFailed() =>
             new("validation-failed");
+
+        public static Invalid ReturnUrlNotAllowed() =>
+            new("return-url-not-allowed");
     }
 
     public sealed record ConcurrentUpdate() : Failure(new FailureKind.Conflicting(), "concurrent-update");
+
+    public sealed record ForeignProduct() : Failure(new FailureKind.Forbidden(), "foreign-product");
+
+    public sealed record SkuNotFound() : Failure(new FailureKind.Missing(), "sku-not-found");
+
+    public sealed record CheckoutNotFound() : Failure(new FailureKind.Missing(), "checkout-not-found");
+
+    public sealed record OfferInactive() : Failure(new FailureKind.Precondition(), "offer-inactive");
+
+    public sealed record PriceUnavailable() : Failure(new FailureKind.Precondition(), "price-unavailable");
+
+    public sealed record CheckoutCompleted() : Failure(new FailureKind.Precondition(), "checkout-completed");
+
+    public sealed record CheckoutExpired() : Failure(new FailureKind.Precondition(), "checkout-expired");
+
+    public sealed record IdempotencyKeyReused()
+        : Failure(new FailureKind.Duplicate(), "idempotency-key-reused");
+
+    public sealed record ProviderUnavailable() : Failure(new FailureKind.Unavailable(), "provider-unavailable");
 }

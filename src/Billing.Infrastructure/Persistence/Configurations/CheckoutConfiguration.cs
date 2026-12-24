@@ -1,12 +1,12 @@
-using Billing.Infrastructure.Persistence.Entities;
+using Billing.Domain.Checkouts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Billing.Infrastructure.Persistence.Configurations;
 
-internal sealed class CheckoutConfiguration : IEntityTypeConfiguration<CheckoutRow>
+internal sealed class CheckoutConfiguration : IEntityTypeConfiguration<Checkout>
 {
-    public void Configure(EntityTypeBuilder<CheckoutRow> builder)
+    public void Configure(EntityTypeBuilder<Checkout> builder)
     {
         builder.ToTable("checkouts");
         builder.HasKey(x => x.Id);
@@ -15,20 +15,20 @@ internal sealed class CheckoutConfiguration : IEntityTypeConfiguration<CheckoutR
         builder.Property(x => x.ProductId).IsRequired(true);
         builder.Property(x => x.IdempotencyKey).IsRequired(true);
         builder.Property(x => x.Sku).IsRequired(true);
+        builder.Property(x => x.Country).IsRequired(false);
+        builder.Property(x => x.ReturnUrl).IsRequired(true);
         builder.Property(x => x.PriceId).IsRequired(true);
-        builder.Property(x => x.AmountMinor).IsRequired(true);
-        builder.Property(x => x.Currency).IsRequired(true);
+        builder.ComplexProperty(x => x.Price, price => price.ConfigureMoney());
         builder.Property(x => x.Attributes).IsRequired(true).HasColumnType("jsonb");
         builder.Property(x => x.ProviderId).IsRequired(true);
         builder.Property(x => x.ProviderItem).IsRequired(true);
-        builder.Property(x => x.ReturnUrl).IsRequired(true);
         builder.Property(x => x.Url).IsRequired(false);
         builder.Property(x => x.Status).IsRequired(true);
         builder.Property(x => x.CreatedAt).IsRequired(true);
         builder.Property(x => x.ExpiresAt).IsRequired(true);
         builder.Property(x => x.SupersededAt).IsRequired(false);
         builder.Property(x => x.UpdatedAt).IsRequired(true);
-        builder.Property(x => x.Version).IsRequired(true).IsRowVersion();
+        builder.ConfigureAggregateRoot();
 
         builder.HasIndex(x => new { x.ProductId, x.AccountId, x.IdempotencyKey })
             .IsUnique()

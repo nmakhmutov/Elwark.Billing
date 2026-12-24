@@ -3,6 +3,7 @@ using Billing.Api.Tests.Support;
 using Billing.Application;
 using Elwark.Contracts.Common.V1;
 using Grpc.Core;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Billing.Api.Tests.Errors;
 
@@ -14,7 +15,7 @@ public sealed class GrpcErrorInterceptorTests
     [Fact]
     public async Task ServerStreamingServerHandler_UnexpectedException_ReturnsSafeInternalDetail()
     {
-        var interceptor = new GrpcErrorInterceptor();
+        var interceptor = new GrpcErrorInterceptor(NullLogger<GrpcErrorInterceptor>.Instance);
         var context = new TestCallContext(TraceId);
 
         var error = await Assert.ThrowsAnyAsync<RpcException>(() => interceptor.ServerStreamingServerHandler<
@@ -31,7 +32,7 @@ public sealed class GrpcErrorInterceptorTests
     [Fact]
     public async Task ClientStreamingServerHandler_ApplicationFailure_KeepsFailureCode()
     {
-        var interceptor = new GrpcErrorInterceptor();
+        var interceptor = new GrpcErrorInterceptor(NullLogger<GrpcErrorInterceptor>.Instance);
         var context = new TestCallContext(TraceId);
 
         var error = await Assert.ThrowsAnyAsync<RpcException>(() => interceptor.ClientStreamingServerHandler<
@@ -46,7 +47,7 @@ public sealed class GrpcErrorInterceptorTests
     [Fact]
     public async Task DuplexStreamingServerHandler_CancelledCall_ReturnsCancelled()
     {
-        var interceptor = new GrpcErrorInterceptor();
+        var interceptor = new GrpcErrorInterceptor(NullLogger<GrpcErrorInterceptor>.Instance);
         var context = new TestCallContext(TraceId, new CancellationToken(true));
 
         var error = await Assert.ThrowsAnyAsync<RpcException>(() => interceptor.DuplexStreamingServerHandler<

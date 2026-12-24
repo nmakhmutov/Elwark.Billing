@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
+using Billing.Api.Configuration;
+using Billing.Application;
 
 namespace Billing.Api.Authorization;
 
@@ -12,6 +14,9 @@ internal static class BillingClaims
     private const string MaintenanceScope = "billing.maintenance";
     private const string ClientCredentials = "client_credentials";
 
+    internal static IReadOnlySet<string> ReservedClients { get; } =
+        new HashSet<string>([Identity, Backoffice, Worker], StringComparer.Ordinal);
+
     extension(ClaimsPrincipal user)
     {
         internal bool IsReceiptsCaller() =>
@@ -21,6 +26,19 @@ internal static class BillingClaims
             && user.GetSingle("gty") == ClientCredentials
             && !user.HasClaim(claim => claim.Type == "act")
             && user.HasScope(BillingPolicies.ReadReceipts);
+
+        internal ProductClient? FindProduct(ProductsOptions products) =>
+            products.Find(user.GetSingle("client_id"));
+
+        internal bool IsCheckoutCaller(ProductsOptions products) =>
+            user.GetSingle("aud") == BillingPolicies.MachineAudience
+            && user.GetSingle("client_id") is { } client
+            && products.Find(client) is not null
+            && user.GetSingle("sub") == client
+            && user.IsClient(client)
+            && user.GetSingle("gty") == ClientCredentials
+            && !user.HasClaim(claim => claim.Type == "act")
+            && user.HasScope(BillingPolicies.Checkout);
 
         internal bool IsMaintenanceCaller() =>
             user.GetSingle("aud") == BillingPolicies.MaintenanceAudience

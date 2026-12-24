@@ -3,6 +3,7 @@ using Billing.Api.Authorization;
 using Billing.Api.Errors;
 using Billing.Api.Grpc;
 using Billing.Api.Grpc.Services;
+using Billing.Api.Pages;
 using Billing.Application;
 using Billing.Infrastructure;
 
@@ -26,6 +27,7 @@ internal static class ApiExtensions
             builder.Services.AddGrpcHosting();
             builder.Services.AddTokenAuthentication();
             builder.Services.AddBillingAuthorization();
+            builder.Services.AddBillingPages();
         }
     }
 
@@ -50,6 +52,9 @@ internal static class ApiExtensions
         internal void MapBillingEndpoints()
         {
             app.MapHealth();
+            app.MapGrpcService<CheckoutGrpcService>()
+                .RequireRateLimiting(RateLimitPolicies.Grpc);
+            app.MapRazorPages();
             app.MapGrpcService<BillingMaintenanceGrpcService>()
                 .RequireRateLimiting(RateLimitPolicies.Grpc)
                 .WithRequestTimeout(RequestTimeoutPolicies.Maintenance);
