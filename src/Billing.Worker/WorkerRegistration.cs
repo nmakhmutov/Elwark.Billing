@@ -1,42 +1,90 @@
-using System.Data.Common;
-using Billing.Infrastructure;
-using Npgsql;
+using System.Net.Security;
+using System.Security.Authentication;
+using Billing.Worker.Caching;
+using Billing.Worker.Hosting;
+using Billing.Worker.Jobs;
+using Billing.Worker.Scheduling;
+using Billing.Worker.Security;
+using Elwark.Contracts.Billing.Maintenance.V1;
+using Microsoft.Extensions.Options;
 using Quartz;
-using Serilog;
-using Serilog.Events;
 
 namespace Billing.Worker;
 
 internal static class WorkerRegistration
 {
+    internal const string SchedulerName = "Elwark.Billing.Worker";
+
+    private static readonly TimeSpan TokenRequestTimeout = TimeSpan.FromSeconds(10);
+
     extension(IHostApplicationBuilder builder)
     {
         public void AddBillingWorker()
         {
-            var connectionString = builder.GetBillingConnection();
+            builder.AddLogging();
             var services = builder.Services;
-            services.AddSerilog((_, logger) => logger
-                .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-                .WriteTo.Console()
+            services.AddOptions<WorkerOptions>()
+                .BindConfiguration(WorkerOptions.SectionPath)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddSingleton<IValidateOptions<MaintenanceOptions>>(
+                new MaintenanceOptions.Validator(!builder.Environment.IsDevelopment())
             );
-            services.AddSingleton<DbDataSource>(_ => NpgsqlDataSource.Create(connectionString));
+            services.AddOptions<MaintenanceOptions>()
+                .BindConfiguration(MaintenanceOptions.SectionPath)
+                .ValidateOnStart();
+            services.AddSingleton<IValidateOptions<MachineTokenOptions>, MachineTokenOptions.Validator>();
+            services.AddOptions<MachineTokenOptions>()
+                .BindConfiguration(MachineTokenOptions.SectionPath)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddBillingWorkerHybridCache();
+            services.AddSingleton<MaintenanceTransport>();
+            services.AddSingleton<MachineTokenProvider>();
+            services.AddTransient<MachineTokenHandler>();
+            services.AddHttpClient(
+                    MachineTokenProvider.HttpClientName,
+                    client => client.Timeout = TokenRequestTimeout
+                )
+                .RemoveAllLoggers()
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    SslOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls13 }
+                });
+            services.AddGrpcClient<BillingMaintenanceService.BillingMaintenanceServiceClient>((provider, client) =>
+                    client.Address = provider.GetRequiredService<IOptions<MaintenanceOptions>>().Value.Endpoint
+                )
+                .ConfigurePrimaryHttpMessageHandler(provider =>
+                    provider.GetRequiredService<MaintenanceTransport>().CreateHandler()
+                )
+                .AddHttpMessageHandler<MachineTokenHandler>()
+                .RemoveAllLoggers();
             services.AddQuartz(quartz =>
             {
-                quartz.ConfigureScheduler(scheduler => scheduler.InstanceName = "Elwark.Billing.Worker");
-                quartz.UsePersistentStore(store =>
-                {
-                    store.UsePostgres(database => database.UseRegisteredDataSource = true);
-                    store.ConfigureStore(options => options.TablePrefix = "qrtz_");
-                    store.UseSystemTextJsonSerializer();
-                    store.UseClustering(_ => { });
-                });
+                quartz.ConfigureScheduler(scheduler => scheduler.InstanceName = SchedulerName);
+                quartz.UseInMemoryStore();
+                quartz.ScheduleEvery<ClearExpiredCheckoutUrlsJob>(options => options.ClearExpiredCheckoutUrlsInterval);
             });
-            services.AddHealthChecks().AddQuartz(_ => { });
+            services.AddHealthChecks()
+                .AddCheck<SchedulerStartedHealthCheck>(
+                    SchedulerStartedHealthCheck.Name,
+                    tags: [WorkerHealthExtensions.ReadyTag]
+                );
             services.AddQuartzHostedService(options =>
             {
                 options.AwaitApplicationStarted = false;
                 options.WaitForJobsToComplete = true;
             });
+            builder.ConfigureContainer(
+                new DefaultServiceProviderFactory(
+                    new ServiceProviderOptions
+                    {
+                        ValidateScopes = true,
+                        ValidateOnBuild = true
+                    }
+                )
+            );
         }
     }
 }

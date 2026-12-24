@@ -5,7 +5,13 @@ kind: Deployment
 metadata:
   name: {{ $.Release.Name }}-{{ $component }}
 spec:
-  replicas: {{ index $.Values.replicas $component }}
+  {{- if eq $component "api" }}
+  replicas: {{ $.Values.replicas.api }}
+  {{- else }}
+  replicas: 1
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels: &labels
       app.kubernetes.io/instance: {{ $.Release.Name | quote }}
@@ -30,8 +36,17 @@ spec:
               containerPort: 8081
             {{- end }}
           env:
+            {{- if eq $component "api" }}
             {{- $env := dict "values" $.Values "secret" $.Values.connectionSecret }}
             {{- include "billing.environment" $env | nindent 12 }}
+            - name: Network__PublicHost
+              value: {{ required "publicHost is required" $.Values.publicHost | quote }}
+            - name: Network__GrpcAllowedHosts
+              value: "{{ $.Release.Name }}-api,{{ $.Release.Name }}-api.{{ $.Release.Namespace }},{{ $.Release.Name }}-api.{{ $.Release.Namespace }}.svc,{{ $.Release.Name }}-api.{{ $.Release.Namespace }}.svc.cluster.local"
+            {{- else }}
+            {{- include "billing.hostEnvironment" $.Values | nindent 12 }}
+            {{- include "billing.worker" $ | nindent 12 }}
+            {{- end }}
             - name: Kestrel__Endpoints__Health__Url
               value: http://*:8080
             {{- if eq $component "api" }}
@@ -48,12 +63,22 @@ spec:
             {{- end }}
           livenessProbe:
             httpGet:
-              path: /health/live
+              path: /healthz
               port: health
+              {{- if eq $component "api" }}
+              httpHeaders:
+                - name: Host
+                  value: {{ $.Values.publicHost | quote }}
+              {{- end }}
           readinessProbe:
             httpGet:
-              path: /health/ready
+              path: /readyz
               port: health
+              {{- if eq $component "api" }}
+              httpHeaders:
+                - name: Host
+                  value: {{ $.Values.publicHost | quote }}
+              {{- end }}
             timeoutSeconds: 6
           volumeMounts:
             - name: tmp

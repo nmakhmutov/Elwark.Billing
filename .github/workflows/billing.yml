@@ -32,16 +32,22 @@ jobs:
             --set-string image.api=example.invalid/billing-api:ci
             --set-string image.worker=example.invalid/billing-worker:ci
             --set-string identityAuthority=https://identity.example.invalid
+            --set-string publicHost=billing.example.invalid
             --set-string connectionSecret=billing-db
             --set-string migrationSecret=billing-migrate
             --set-string tlsSecret=billing-tls
+            --set-string identityTokenEndpoint=https://identity.example.invalid/connect/token
+            --set-string workerSecret=billing-worker
           )
           timeout 60 helm lint --strict "$chart" "${inputs[@]}"
           timeout 60 helm template billing "$chart" "${inputs[@]}" >/dev/null
           timeout 60 helm template billing "$chart" "${inputs[@]}" --set environment=Staging,fakeEnabled=true >/dev/null
-          if timeout 60 helm template billing "$chart" "${inputs[@]}" --set fakeEnabled=true >/dev/null; then
-            exit 1
-          fi
+          for invalid in fakeEnabled=true environment=Development workerSecret= identityTokenEndpoint= \
+            identityTokenEndpoint=http://identity.example.invalid/connect/token; do
+            if timeout 60 helm template billing "$chart" "${inputs[@]}" --set-string "$invalid" >/dev/null 2>&1; then
+              exit 1
+            fi
+          done
       - run: timeout 900 docker compose up --build --wait --wait-timeout 120
       - name: Verify runtime images and readiness
         run: |
@@ -53,7 +59,7 @@ jobs:
             dpkg --compare-versions "$number" ge 3.5
           done
           for port in 5080 5082; do
-            timeout 15 curl -fsS "http://127.0.0.1:$port/health/ready"
+            timeout 15 curl -fsS "http://127.0.0.1:$port/readyz"
           done
       - if: always()
         run: timeout 120 docker compose down --volumes

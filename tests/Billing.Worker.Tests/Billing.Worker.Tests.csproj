@@ -6,18 +6,19 @@
     <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Billing.Api.Tests/PostgresFixture.cs" Link="PostgresFixture.cs" />
+    <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
-    <Using Include="Xunit" />
+    <Compile Include="../Shared/Architecture/UnitTestBoundaryTests.cs"
+             Link="Shared/Architecture/UnitTestBoundaryTests.cs" />
+    <Compile Include="../Shared/TestCertificates.cs" Link="Shared/TestCertificates.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Billing.Worker/Billing.Worker.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>

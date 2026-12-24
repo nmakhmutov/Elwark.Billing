@@ -13,4 +13,11 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <CollectionAnalyzerProject>$(MSBuildThisFileDirectory)tools/Elwark.CollectionAnalyzers/Elwark.CollectionAnalyzers.csproj</CollectionAnalyzerProject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Elwark.CollectionAnalyzers' And ('$(EnforceCollectionEmptiness)' == 'true' Or Exists('$(CollectionAnalyzerProject)'))">
+    <ProjectReference Include="$(CollectionAnalyzerProject)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 </Project>

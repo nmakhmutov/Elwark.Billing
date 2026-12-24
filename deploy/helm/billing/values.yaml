@@ -4,12 +4,14 @@ image:
   api: ""
   worker: ""
 identityAuthority: ""
+identityTokenEndpoint: ""
+publicHost: ""
 connectionSecret: ""
 migrationSecret: ""
 tlsSecret: ""
+workerSecret: ""
 replicas:
   api: 2
-  worker: 2
 resources:
   requests:
     cpu: 100m

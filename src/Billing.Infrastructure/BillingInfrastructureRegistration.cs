@@ -1,27 +1,29 @@
-using System.Text.Json;
 using Billing.Application;
+using Billing.Application.Maintenance.ClearExpiredCheckoutUrls;
+using Billing.Infrastructure.Caching;
+using Billing.Infrastructure.Configuration;
+using Billing.Infrastructure.Health;
 using Billing.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Billing.Infrastructure.Persistence.Repositories;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
+using Microsoft.Extensions.Hosting;
 
 namespace Billing.Infrastructure;
 
 public static class BillingInfrastructureRegistration
 {
-    extension(IServiceCollection services)
+    extension(IHostApplicationBuilder builder)
     {
-        public IServiceCollection AddBillingInfrastructure(string connectionString)
+        public IHostApplicationBuilder AddBillingInfrastructure()
         {
-            services.AddBillingApplication();
-            var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
-            dataSourceBuilder.ConfigureJsonOptions(new JsonSerializerOptions { AllowOutOfOrderMetadataProperties = true });
-            dataSourceBuilder.EnableDynamicJson(jsonbClrTypes: [typeof(IBillingEventPayload)]);
-            services.AddSingleton(_ => dataSourceBuilder.Build());
-            services.AddDbContext<BillingDbContext>((provider, options) =>
-                options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>()).UseSnakeCaseNamingConvention());
+            builder.ValidateFakeProvider();
+            builder.Services.AddBillingPersistence();
+            builder.Services.AddBillingHybridCache();
+            builder.Services.AddBillingHealthChecks();
+            builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+            builder.Services.AddScoped<IExpiredCheckoutUrlRepository, ExpiredCheckoutUrlRepository>();
 
-            return services;
+            return builder;
         }
     }
 }

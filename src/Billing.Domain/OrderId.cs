@@ -4,10 +4,14 @@ namespace Billing.Domain;
     generateMongoDBBsonSerialization: false,
     generateNewtonsoftJsonConverter: false,
     generateSystemTextJsonConverter: true,
-    GenerateToStringAsRecord = false
+    GenerateToStringAsRecord = false,
+    GuidGenerationStrategy = GuidGenerationStrategy.Version7
 )]
 public readonly partial struct OrderId
 {
+    public bool IsEmpty =>
+        _value == Guid.Empty;
+
     public OrderId(Guid value)
     {
         if (value == Guid.Empty)

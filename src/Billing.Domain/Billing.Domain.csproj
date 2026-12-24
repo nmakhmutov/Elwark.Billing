@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);StronglyTypedId_Attributes</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Meziantou.Framework.StronglyTypedId" PrivateAssets="all" />
+    <PackageReference Include="Meziantou.Framework.StronglyTypedId"
+                      PrivateAssets="compile;contentfiles;analyzers;build;buildmultitargeting;buildtransitive" />
   </ItemGroup>
 </Project>

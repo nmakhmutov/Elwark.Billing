@@ -4,6 +4,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Billing.Api.Tests" />
+    <InternalsVisibleTo Include="Billing.Integration.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Grpc.AspNetCore" />
@@ -23,6 +24,9 @@
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
     <Protobuf Include="../../contracts/proto/elwark/billing/admin/v1/operations_service.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="Both" />
+    <Protobuf Include="../../contracts/proto/elwark/billing/maintenance/v1/billing_maintenance_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
   </ItemGroup>

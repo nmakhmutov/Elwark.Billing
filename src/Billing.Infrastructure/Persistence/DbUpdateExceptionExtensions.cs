@@ -1,0 +1,39 @@
+using Billing.Infrastructure.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Npgsql;
+
+namespace Billing.Infrastructure.Persistence;
+
+internal static class DbUpdateExceptionExtensions
+{
+    extension(DbUpdateException exception)
+    {
+        public bool IsExpectedUniqueViolation(IModel model) =>
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: { } name
+            }
+            && exception.Entries.Any(entry => entry.State is EntityState.Added or EntityState.Modified
+                && (entry.Entity is CheckoutRow
+                    && model.Matches(typeof(CheckoutRow), name, nameof(CheckoutRow.ProductId),
+                        nameof(CheckoutRow.AccountId), nameof(CheckoutRow.IdempotencyKey))
+                    || entry.Entity is ProviderEventRow
+                    && model.Matches(typeof(ProviderEventRow), name, nameof(ProviderEventRow.ProviderId),
+                        nameof(ProviderEventRow.ProviderEventId))
+                    || entry.Entity is OrderRow
+                    && model.Matches(typeof(OrderRow), name, nameof(OrderRow.ProviderId),
+                        nameof(OrderRow.ProviderOrderId))));
+    }
+
+    extension(IModel model)
+    {
+        private bool Matches(Type entity, string name, params string[] properties)
+        {
+            var mapped = model.FindEntityType(entity);
+            var index = mapped?.FindIndex(properties.Select(property => mapped.FindProperty(property)!).ToArray());
+
+            return index?.GetDatabaseName() == name;
+        }
+    }
+}
