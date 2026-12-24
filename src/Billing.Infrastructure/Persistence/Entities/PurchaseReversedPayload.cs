@@ -1,4 +1,5 @@
 using Billing.Domain;
+using Billing.Domain.Orders;
 
 namespace Billing.Infrastructure.Persistence.Entities;
 

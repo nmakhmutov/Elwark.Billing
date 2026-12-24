@@ -22,7 +22,15 @@ internal static class ProviderRegistration
             services.AddOptions<FakeProviderOptions>()
                 .BindConfiguration(FakeProviderOptions.SectionPath)
                 .ValidateOnStart();
-            services.AddSingleton<IPaymentProvider, FakeProvider>();
+            services.AddSingleton<IValidateOptions<FakeWebhookOptions>, FakeWebhookOptions.Validator>();
+            services.AddOptions<FakeWebhookOptions>()
+                .BindConfiguration(FakeWebhookOptions.SectionPath)
+                .ValidateOnStart();
+            services.AddSingleton<FakeProvider>();
+            services.AddSingleton<IPaymentProvider>(provider => provider.GetRequiredService<FakeProvider>());
+            services.AddSingleton<IPaymentRefunds>(provider => provider.GetRequiredService<FakeProvider>());
+            services.AddSingleton<IPaymentSimulator>(provider => provider.GetRequiredService<FakeProvider>());
+            services.AddSingleton<IPaymentWebhook, FakeWebhook>();
         }
     }
 }

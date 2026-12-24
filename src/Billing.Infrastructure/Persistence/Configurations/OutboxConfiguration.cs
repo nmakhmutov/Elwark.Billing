@@ -1,3 +1,4 @@
+using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -18,11 +19,16 @@ internal sealed class OutboxConfiguration : IEntityTypeConfiguration<OutboxRow>
         builder.Property(x => x.OccurredAt).IsRequired(true);
         builder.Property(x => x.Attempts).IsRequired(true);
         builder.Property(x => x.NextAttemptAt).IsRequired(true);
+        builder.Property(x => x.Sequence).IsRequired(true).UseIdentityAlwaysColumn();
+        builder.Property(x => x.LeaseId).IsRequired(false);
 
-        builder.HasOne<OrderRow>()
+        builder.HasOne<Order>()
             .WithMany()
             .HasForeignKey(x => x.OrderId)
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => new { x.NextAttemptAt, x.Id });
+        builder.HasIndex(x => new { x.OrderId, x.EventType })
+            .IsUnique();
+        builder.HasIndex(x => new { x.OrderId, x.Sequence });
+        builder.HasIndex(x => new { x.ProductId, x.NextAttemptAt, x.Sequence });
     }
 }

@@ -24,5 +24,9 @@ public sealed record StoredCheckout(
     Money Price,
     CheckoutStatus Status,
     HostedUrl? Url,
-    DateTimeOffset ExpiresAt
+    DateTimeOffset ExpiresAt,
+    ProviderItem ProviderItem,
+    ReturnUrl ReturnUrl,
+    DateTimeOffset? SupersededAt,
+    DateTimeOffset? DeclinedAt
 );

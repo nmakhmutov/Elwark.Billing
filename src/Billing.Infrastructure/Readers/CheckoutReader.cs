@@ -44,7 +44,11 @@ internal sealed class CheckoutReader(BillingDbContext context) : ICheckoutReader
                 checkout.Price,
                 checkout.Status,
                 checkout.Url,
-                checkout.ExpiresAt
+                checkout.ExpiresAt,
+                checkout.ProviderItem,
+                checkout.ReturnUrl,
+                checkout.SupersededAt,
+                checkout.DeclinedAt
             ))
             .SingleOrDefaultAsync(cancellationToken);
 }

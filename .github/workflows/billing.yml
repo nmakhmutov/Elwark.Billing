@@ -44,10 +44,27 @@ jobs:
             --set-string 'products[0].returnOrigins[0]=https://folio.example.invalid')
           timeout 60 helm lint --strict "$chart" "${inputs[@]}"
           timeout 60 helm template billing "$chart" "${inputs[@]}" >/dev/null
-          timeout 60 helm template billing "$chart" "${inputs[@]}" --set environment=Staging,fakeEnabled=true >/dev/null
+          fake=$(timeout 60 helm template billing "$chart" "${inputs[@]}" \
+            --set environment=Staging,fakeEnabled=true,fakeWebhookSecret=billing-fake)
+          [[ $(grep -c '^  replicas: 1$' <<< "$fake") == 2 ]]
+          grep -q 'name: Billing__Providers__Fake__WebhookSecret' <<< "$fake"
           for invalid in fakeEnabled=true environment=Development workerSecret= identityTokenEndpoint= \
             identityTokenEndpoint=http://identity.example.invalid/connect/token; do
             if timeout 60 helm template billing "$chart" "${inputs[@]}" --set-string "$invalid" >/dev/null 2>&1; then
+              exit 1
+            fi
+          done
+          events=("${inputs[@]}"
+            --set-string 'products[0].eventsEndpoint=https://folio-events.example.invalid:8081'
+            --set-string 'products[0].eventsScope=folio.billing-events.receive'
+            --set-string apiSecret=billing-api)
+          delivering=$(timeout 60 helm template billing "$chart" "${events[@]}" \
+            --set-string 'products[0].eventsRootCertificateSecret=folio-root')
+          grep -q 'name: Billing__Products__0__EventsRootCertificatePem' <<< "$delivering"
+          [[ $(grep -c 'name: MachineTokens__ClientSecret$' <<< "$delivering") == 2 ]]
+          for invalid in apiSecret= 'products[0].eventsScope=' \
+            'products[0].eventsEndpoint=http://folio-events.example.invalid'; do
+            if timeout 60 helm template billing "$chart" "${events[@]}" --set-string "$invalid" >/dev/null 2>&1; then
               exit 1
             fi
           done

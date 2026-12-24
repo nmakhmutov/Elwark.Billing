@@ -46,6 +46,10 @@ public sealed class Checkout : AggregateRoot
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    public ProviderOrderId? ProviderOrderId { get; private set; }
+
+    public DateTimeOffset? DeclinedAt { get; private set; }
+
     public static Checkout Reserve(
         CheckoutId id,
         CheckoutRequest request,
@@ -129,6 +133,57 @@ public sealed class Checkout : AggregateRoot
 
         SupersededAt = now.ToStoredPrecision();
         UpdatedAt = SupersededAt.Value;
+    }
+
+    public CheckoutPaymentResult ConfirmPayment(PaymentConfirmation payment, DateTimeOffset now)
+    {
+        if (payment.OrderId.IsEmpty)
+            throw CheckoutException.PaymentRequired();
+
+        if (payment.ProviderId != ProviderId)
+            return new CheckoutPaymentResult.Mismatch();
+
+        if (SupersededAt is not null)
+            return new CheckoutPaymentResult.Superseded();
+
+        if (Status == CheckoutStatus.Completed && ProviderOrderId != payment.OrderId)
+            return new CheckoutPaymentResult.AlreadyPaid();
+
+        if (payment.Amount != Price || payment.Item != ProviderItem)
+            return new CheckoutPaymentResult.Mismatch();
+
+        if (Status == CheckoutStatus.Completed)
+            return new CheckoutPaymentResult.Repeated();
+
+        Status = CheckoutStatus.Completed;
+        ProviderOrderId = payment.OrderId;
+        UpdatedAt = now.ToStoredPrecision();
+
+        return new CheckoutPaymentResult.Completed();
+    }
+
+    public CheckoutDeclineResult Decline(PaymentConfirmation payment, DateTimeOffset now)
+    {
+        if (payment.OrderId.IsEmpty)
+            throw CheckoutException.PaymentRequired();
+
+        if (payment.ProviderId != ProviderId)
+            return new CheckoutDeclineResult.Mismatch();
+
+        if (Status == CheckoutStatus.Completed || SupersededAt is not null)
+            return new CheckoutDeclineResult.Ignored();
+
+        if (payment.Amount != Price || payment.Item is { } item && item != ProviderItem)
+            return new CheckoutDeclineResult.Mismatch();
+
+        if (DeclinedAt is null)
+        {
+            Status = CheckoutStatus.Failed;
+            DeclinedAt = now.ToStoredPrecision();
+            UpdatedAt = DeclinedAt.Value;
+        }
+
+        return new CheckoutDeclineResult.Declined();
     }
 
     public bool AwaitsSession(DateTimeOffset now) =>

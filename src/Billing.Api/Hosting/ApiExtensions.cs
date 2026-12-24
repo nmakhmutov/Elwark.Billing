@@ -1,7 +1,9 @@
 using Billing.Api.Authentication;
 using Billing.Api.Authorization;
+using Billing.Api.Endpoints.Webhooks;
 using Billing.Api.Errors;
 using Billing.Api.Grpc;
+using Billing.Api.Grpc.Clients;
 using Billing.Api.Grpc.Services;
 using Billing.Api.Pages;
 using Billing.Application;
@@ -25,9 +27,11 @@ internal static class ApiExtensions
             builder.Services.AddBillingApplication();
             builder.AddBillingInfrastructure();
             builder.Services.AddGrpcHosting();
+            builder.Services.AddBillingEventDelivery();
             builder.Services.AddTokenAuthentication();
             builder.Services.AddBillingAuthorization();
             builder.Services.AddBillingPages();
+            builder.Services.AddSingleton<WebhookAdmission>();
         }
     }
 
@@ -52,6 +56,7 @@ internal static class ApiExtensions
         internal void MapBillingEndpoints()
         {
             app.MapHealth();
+            app.MapPaymentWebhooks();
             app.MapGrpcService<CheckoutGrpcService>()
                 .RequireRateLimiting(RateLimitPolicies.Grpc);
             app.MapRazorPages();

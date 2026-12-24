@@ -40,6 +40,21 @@ public closed record Failure(FailureKind Kind, string Code)
 
     public sealed record CheckoutCompleted() : Failure(new FailureKind.Precondition(), "checkout-completed");
 
+    public sealed record CheckoutDeclined() : Failure(new FailureKind.Precondition(), "checkout-declined");
+
+    public sealed record CheckoutActionRefused()
+        : Failure(new FailureKind.Precondition(), "checkout-action-refused");
+
+    public sealed record OrderNotFound() : Failure(new FailureKind.Missing(), "order-not-found");
+
+    public sealed record OrderNotPaid() : Failure(new FailureKind.Precondition(), "order-not-paid");
+
+    public sealed record OrderReversed() : Failure(new FailureKind.Precondition(), "order-reversed");
+
+    public sealed record RefundRejected() : Failure(new FailureKind.Precondition(), "refund-rejected");
+
+    public sealed record RefundPending() : Failure(new FailureKind.Precondition(), "refund-pending");
+
     public sealed record CheckoutExpired() : Failure(new FailureKind.Precondition(), "checkout-expired");
 
     public sealed record IdempotencyKeyReused()

@@ -1,5 +1,8 @@
 using System.Data;
 using Billing.Application;
+using Billing.Domain.Orders;
+using Billing.Domain.Orders.Events;
+using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -71,10 +74,24 @@ public sealed partial class UnitOfWork(
         CancellationToken cancellationToken
     )
     {
+        StageOrderEvents();
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return TransactionOutcome<T>.Committed.Create(value);
+    }
+
+    private void StageOrderEvents()
+    {
+        var rows = context.ChangeTracker
+            .Entries<Order>()
+            .Select(entry => entry.Entity)
+            .SelectMany(order => order
+                .DequeueEvents()
+                .Cast<OrderEvent>()
+                .Select(fact => OutboxRow.From(order, fact)))
+            .ToArray();
+        context.AddRange(rows);
     }
 
     private async Task<TResult> GuardAsync<T, TResult>(

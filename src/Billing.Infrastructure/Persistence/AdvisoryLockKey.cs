@@ -11,10 +11,14 @@ internal readonly record struct AdvisoryLockKey(int Class, int Object)
     private const string CheckoutScope = "checkout";
     private const string OfferScope = "offer";
     private const string ProviderScope = "provider";
+    private const string OrderScope = "order";
     private const char Separator = ':';
 
     public static AdvisoryLockKey ForCheckout(ProductId product, AccountId account, IdempotencyKey idempotencyKey) =>
         From(CheckoutScope, product, account, idempotencyKey);
+
+    public static AdvisoryLockKey ForOrder(ProviderId provider, ProviderOrderId orderId) =>
+        From(OrderScope, provider, orderId);
 
     public static AdvisoryLockKey ForOffer(SkuId sku) =>
         From(OfferScope, sku);

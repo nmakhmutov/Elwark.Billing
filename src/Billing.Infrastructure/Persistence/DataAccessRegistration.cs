@@ -1,6 +1,9 @@
 using Billing.Application.Catalog;
 using Billing.Application.Checkouts;
+using Billing.Application.Delivery;
 using Billing.Application.Maintenance.ClearExpiredCheckoutUrls;
+using Billing.Application.Orders;
+using Billing.Application.Payments;
 using Billing.Application.Providers;
 using Billing.Infrastructure.Readers;
 using Billing.Infrastructure.Repositories;
@@ -20,6 +23,11 @@ internal static class DataAccessRegistration
             services.AddScoped<IOfferReader, OfferReader>();
             services.AddScoped<ICheckoutReader, CheckoutReader>();
             services.AddScoped<IExpiredCheckoutUrlRepository, ExpiredCheckoutUrlRepository>();
+            services.AddScoped<IOrderRepository, OrderRepository>();
+            services.AddScoped<IOrderReader, OrderReader>();
+            services.AddScoped<IProviderEventRepository, ProviderEventRepository>();
+            services.AddScoped<IOutboxRepository, OutboxRepository>();
+            services.AddScoped<IOutboxReader, OutboxReader>();
         }
     }
 }

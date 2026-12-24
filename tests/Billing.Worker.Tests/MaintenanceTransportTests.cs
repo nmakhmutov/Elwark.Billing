@@ -5,12 +5,19 @@ using Billing.Tests.Shared;
 using Billing.Worker.Security;
 using Billing.Worker.Tests.Support;
 using Elwark.Contracts.Billing.Maintenance.V1;
+using Grpc.Net.Client;
+using Grpc.Net.ClientFactory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Billing.Worker.Tests;
 
 public sealed class MaintenanceTransportTests
 {
+    private static readonly TimeSpan PingDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan PingTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ConnectionLifetime = TimeSpan.FromMinutes(5);
+
     [Theory]
     [InlineData(MachineTokenProvider.HttpClientName)]
     [InlineData(nameof(BillingMaintenanceService.BillingMaintenanceServiceClient))]
@@ -23,6 +30,33 @@ public sealed class MaintenanceTransportTests
         Assert.False(handler.AllowAutoRedirect);
         Assert.Equal(SslProtocols.Tls13, handler.SslOptions.EnabledSslProtocols);
         Assert.Null(handler.SslOptions.RemoteCertificateValidationCallback);
+    }
+
+    [Fact]
+    public async Task CreateHandler_AnyConnection_PingsAndRecyclesIt()
+    {
+        await using var services = new WorkerServices().Build();
+
+        using var handler = services.GetRequiredService<MaintenanceTransport>().CreateHandler();
+
+        Assert.Equal(HttpKeepAlivePingPolicy.Always, handler.KeepAlivePingPolicy);
+        Assert.Equal(PingDelay, handler.KeepAlivePingDelay);
+        Assert.Equal(PingTimeout, handler.KeepAlivePingTimeout);
+        Assert.Equal(ConnectionLifetime, handler.PooledConnectionLifetime);
+    }
+
+    [Fact]
+    public async Task ConfigureChannel_MaintenanceClient_ThrowsOperationCanceledOnCancellation()
+    {
+        await using var services = new WorkerServices().Build();
+        var factory = services.GetRequiredService<IOptionsMonitor<GrpcClientFactoryOptions>>()
+            .Get(nameof(BillingMaintenanceService.BillingMaintenanceServiceClient));
+        var channel = new GrpcChannelOptions();
+
+        foreach (var configure in factory.ChannelOptionsActions)
+            configure(channel);
+
+        Assert.True(channel.ThrowOperationCanceledOnCancellation);
     }
 
     [Fact]

@@ -58,6 +58,7 @@ internal static class WorkerRegistration
                 .ConfigurePrimaryHttpMessageHandler(provider =>
                     provider.GetRequiredService<MaintenanceTransport>().CreateHandler()
                 )
+                .ConfigureChannel(channel => channel.ThrowOperationCanceledOnCancellation = true)
                 .AddHttpMessageHandler<MachineTokenHandler>()
                 .RemoveAllLoggers();
             services.AddQuartz(quartz =>
@@ -65,6 +66,8 @@ internal static class WorkerRegistration
                 quartz.ConfigureScheduler(scheduler => scheduler.InstanceName = SchedulerName);
                 quartz.UseInMemoryStore();
                 quartz.ScheduleEvery<ClearExpiredCheckoutUrlsJob>(options => options.ClearExpiredCheckoutUrlsInterval);
+                quartz.ScheduleEvery<ProcessProviderEventsJob>(options => options.ProcessProviderEventsInterval);
+                quartz.ScheduleEvery<DeliverBillingEventsJob>(options => options.DeliverBillingEventsInterval);
             });
             services.AddHealthChecks()
                 .AddCheck<SchedulerStartedHealthCheck>(

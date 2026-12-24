@@ -33,6 +33,12 @@ internal sealed class WorkerServices
     public const string IntervalKey =
         $"{WorkerOptions.SectionPath}:{nameof(WorkerOptions.ClearExpiredCheckoutUrlsInterval)}";
 
+    public const string ProviderEventsIntervalKey =
+        $"{WorkerOptions.SectionPath}:{nameof(WorkerOptions.ProcessProviderEventsInterval)}";
+
+    public const string DeliveryIntervalKey =
+        $"{WorkerOptions.SectionPath}:{nameof(WorkerOptions.DeliverBillingEventsInterval)}";
+
     private readonly Dictionary<string, string?> _settings = new()
     {
         [MaintenanceEndpointKey] = MaintenanceEndpoint,
@@ -97,6 +103,8 @@ internal sealed class WorkerServices
         builder.Services.AddSingleton<ILogEventSink>(Log);
         builder.Services.AddSingleton<IHostApplicationLifetime, StoppableLifetime>();
         builder.Services.AddTransient<ClearExpiredCheckoutUrlsJob>();
+        builder.Services.AddTransient<ProcessProviderEventsJob>();
+        builder.Services.AddTransient<DeliverBillingEventsJob>();
         if (_service is not null)
             builder.Services.AddSingleton(
                 new BillingMaintenanceService.BillingMaintenanceServiceClient((CallInvoker)_service)

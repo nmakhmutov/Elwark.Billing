@@ -18,6 +18,8 @@ public readonly record struct ReturnUrl
 
     public bool IsEmpty => _value.IsEmpty;
 
+    public string Origin => IsEmpty ? "" : new Uri(Value).GetLeftPart(UriPartial.Authority);
+
     public static bool TryParse(string? value, out ReturnUrl url)
     {
         url = WebAddress.TryParse(value, out _) ? new ReturnUrl(value!) : default;

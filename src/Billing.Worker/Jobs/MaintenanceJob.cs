@@ -37,6 +37,12 @@ internal abstract partial class MaintenanceJob(TimeProvider clock, IHostApplicat
 
             throw new JobExecutionException("The maintenance RPC failed.");
         }
+        catch (OperationCanceledException exception)
+        {
+            LogTimedOut(GetType().Name, exception.GetType().Name);
+
+            throw new JobExecutionException("The maintenance call timed out.");
+        }
         catch (Exception exception)
         {
             LogFailed(GetType().Name, exception.GetType().Name);
@@ -69,6 +75,9 @@ internal abstract partial class MaintenanceJob(TimeProvider clock, IHostApplicat
 
     [LoggerMessage(LogLevel.Warning, "{Job} failed with status {Status} caused by {Cause}.")]
     private partial void LogRpcFailed(string job, StatusCode status, string cause);
+
+    [LoggerMessage(LogLevel.Warning, "{Job} failed with a timeout caused by {Cause}.")]
+    private partial void LogTimedOut(string job, string cause);
 
     [LoggerMessage(LogLevel.Warning, "{Job} failed with {Cause}.")]
     private partial void LogFailed(string job, string cause);

@@ -14,6 +14,12 @@ internal sealed class FakeMaintenanceService : CallInvoker
 
     public long ClearedCount { get; init; }
 
+    public long ProcessedCount { get; init; }
+
+    public long RetryScheduledCount { get; init; }
+
+    public long DeliveredCount { get; init; }
+
     public Action? Called { get; init; }
 
     public TaskCompletionSource SecondCall { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -33,7 +39,7 @@ internal sealed class FakeMaintenanceService : CallInvoker
 
         var task = Failures.TryDequeue(out var failure)
             ? Task.FromException<TResponse>(new RpcException(new Status(failure, "private-status-detail")))
-            : Task.FromResult((TResponse)(object)new ClearExpiredCheckoutUrlsResponse { ClearedCount = ClearedCount });
+            : Task.FromResult((TResponse)Respond(typeof(TResponse)));
 
         return new AsyncUnaryCall<TResponse>(
             task,
@@ -43,6 +49,21 @@ internal sealed class FakeMaintenanceService : CallInvoker
             () => { }
         );
     }
+
+    private object Respond(Type response) =>
+        response == typeof(ProcessProviderEventsResponse)
+            ? new ProcessProviderEventsResponse
+            {
+                ProcessedCount = ProcessedCount,
+                RetryScheduledCount = RetryScheduledCount
+            }
+            : response == typeof(DeliverBillingEventsResponse)
+                ? new DeliverBillingEventsResponse
+                {
+                    DeliveredCount = DeliveredCount,
+                    RetryScheduledCount = RetryScheduledCount
+                }
+                : new ClearExpiredCheckoutUrlsResponse { ClearedCount = ClearedCount };
 
     public override TResponse BlockingUnaryCall<TRequest, TResponse>(
         Method<TRequest, TResponse> method,

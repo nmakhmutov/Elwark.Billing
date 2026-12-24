@@ -62,9 +62,15 @@ services:
     environment:
       <<: *environment
       Billing__PublicOrigin: http://localhost:5080
+      Billing__Providers__Fake__WebhookSecret: ${BILLING_FAKE_WEBHOOK_SECRET:-}
       Billing__Products__0__Id: folio
       Billing__Products__0__ClientId: elwark.folio.api
       Billing__Products__0__ReturnOrigins__0: ${BILLING_FOLIO_RETURN_ORIGIN:-http://localhost:3000}
+      Billing__Products__0__EventsEndpoint: ${BILLING_FOLIO_EVENTS_ENDPOINT:-}
+      Billing__Products__0__EventsScope: ${BILLING_FOLIO_EVENTS_SCOPE:-folio.billing-events.receive}
+      Billing__Products__0__EventsRootCertificatePem: ${BILLING_FOLIO_EVENTS_ROOT_PEM:-}
+      MachineTokens__Endpoint: ${BILLING_IDENTITY_TOKEN_ENDPOINT:-https://host.docker.internal:5001/connect/token}
+      MachineTokens__ClientSecret: ${BILLING_API_CLIENT_SECRET:-}
       Kestrel__Endpoints__Health__Url: http://*:8080
       Kestrel__Endpoints__Grpc__Url: http://*:8081
       Kestrel__Endpoints__Grpc__Protocols: Http2

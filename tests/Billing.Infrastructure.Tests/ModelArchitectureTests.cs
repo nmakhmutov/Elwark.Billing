@@ -1,5 +1,6 @@
 using Billing.Domain.Checkouts;
 using Billing.Domain.Offers;
+using Billing.Domain.Orders;
 using Billing.Domain.PaymentProviders;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Entities;
@@ -100,7 +101,7 @@ public sealed class ModelArchitectureTests
             [
                 (typeof(Checkout), RowVersionColumn),
                 (typeof(Offer), RowVersionColumn),
-                (typeof(OrderRow), RowVersionColumn),
+                (typeof(Order), RowVersionColumn),
                 (typeof(PaymentProvider), RowVersionColumn)
             ],
             tokens

@@ -22,6 +22,7 @@ public sealed class ClearExpiredCheckoutUrlsJobTests
     private const string TokenHost = "identity.test";
     private const string PrivateDetail = "private-status-detail";
     private static readonly TimeSpan SchedulerPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ShortDeadline = TimeSpan.FromSeconds(2);
 
     [Fact]
     public async Task Execute_Scheduled_CallsClearExpiredCheckoutUrlsWithADeadline()
@@ -140,6 +141,46 @@ public sealed class ClearExpiredCheckoutUrlsJobTests
         services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().StopApplication();
 
         await job.Execute(FakeJobExecutionContext.Create(), TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(worker.Log.Events, entry => entry.Level >= LogEventLevel.Warning);
+    }
+
+    [Fact]
+    public async Task Execute_ApiSilentPastTheDeadline_LogsTheRunAsTimedOut()
+    {
+        using var api = new TcpListener(IPAddress.Loopback, 0);
+        api.Start();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow - MaintenanceJob.CallDeadline + ShortDeadline);
+        var worker = new WorkerServices()
+            .With(WorkerServices.MaintenanceEndpointKey, $"http://{api.LocalEndpoint}")
+            .WithTokenEndpoint(new TokenEndpointHandler())
+            .WithClock(clock);
+        await using var services = worker.Build();
+        var job = services.GetRequiredService<ClearExpiredCheckoutUrlsJob>();
+
+        await Assert.ThrowsAsync<JobExecutionException>(() =>
+            job.Execute(FakeJobExecutionContext.Create(), TestContext.Current.CancellationToken).AsTask()
+        );
+
+        var entry = Assert.Single(worker.Log.Events, candidate => candidate.Level == LogEventLevel.Warning);
+        Assert.Contains("failed with a timeout", entry.RenderMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Execute_HostStoppingWhileTheApiIsSilent_EndsWithoutAWarning()
+    {
+        using var api = new TcpListener(IPAddress.Loopback, 0);
+        api.Start();
+        var worker = new WorkerServices()
+            .With(WorkerServices.MaintenanceEndpointKey, $"http://{api.LocalEndpoint}")
+            .WithTokenEndpoint(new TokenEndpointHandler());
+        await using var services = worker.Build();
+        var job = services.GetRequiredService<ClearExpiredCheckoutUrlsJob>();
+        var run = job.Execute(FakeJobExecutionContext.Create(), TestContext.Current.CancellationToken).AsTask();
+        using var connection = await api.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+
+        services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().StopApplication();
+        await run;
 
         Assert.DoesNotContain(worker.Log.Events, entry => entry.Level >= LogEventLevel.Warning);
     }

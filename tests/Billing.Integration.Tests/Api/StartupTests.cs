@@ -68,6 +68,32 @@ public sealed class StartupTests
         Assert.Contains("HTTPS", error.Message);
     }
 
+    [Theory]
+    [InlineData("MachineTokens:ClientSecret")]
+    [InlineData("MachineTokens:Endpoint")]
+    public async Task Startup_EventsEndpointWithoutMachineCredentials_Throws(string setting)
+    {
+        await using var factory = new BillingFactory(overrides: ProductWithEvents("https://folio.example.test"));
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => factory.StartHostAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains(setting, error.Message);
+    }
+
+    [Fact]
+    public async Task Startup_PlaintextEventsEndpointInProduction_Throws()
+    {
+        await using var factory = new BillingFactory(overrides: ProductWithEvents("http://folio.example.test"));
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => factory.StartHostAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("Billing:Products:0:EventsEndpoint", error.Message);
+    }
+
     [Fact]
     public async Task Routing_UnmappedPath_ReturnsNotFound()
     {
@@ -126,4 +152,14 @@ public sealed class StartupTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("Unhealthy", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
+
+    private static Dictionary<string, string?> ProductWithEvents(string endpoint) =>
+        new()
+        {
+            ["Billing:Products:0:Id"] = TestProducts.Folio,
+            ["Billing:Products:0:ClientId"] = TestProducts.FolioClient,
+            ["Billing:Products:0:ReturnOrigins:0"] = TestProducts.FolioOrigin,
+            ["Billing:Products:0:EventsEndpoint"] = endpoint,
+            ["Billing:Products:0:EventsScope"] = "folio.billing-events.receive"
+        };
 }

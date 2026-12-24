@@ -14,7 +14,8 @@ internal sealed class BillingFactory(
     bool fake = false,
     string authority = BillingFactory.Issuer,
     bool trustRoot = true,
-    string grpcUrl = "https://*:8081"
+    string grpcUrl = "https://*:8081",
+    Dictionary<string, string?>? overrides = null
 ) : WebApplicationFactory<Program>
 {
     internal const string Issuer = "https://identity.example.test/";
@@ -39,6 +40,9 @@ internal sealed class BillingFactory(
             };
             if (trustRoot)
                 settings[PostgresConnectionSettings.RootCertificateKey] = new TestCertificate().Pem;
+
+            foreach (var (key, value) in overrides ?? [])
+                settings[key] = value;
 
             return settings;
         }

@@ -32,7 +32,7 @@ internal sealed class ApiHost : IAsyncDisposable
 
     private readonly ECDsa _primary = ECDsa.Create(ECCurve.NamedCurves.nistP384);
     private readonly ECDsa _alternate = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    private readonly HttpClient _http = new();
+    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false });
     private readonly (int Public, int Grpc) _ports = FreePorts();
     private WebApplication _app = null!;
     private GrpcChannel _channel = null!;
@@ -81,14 +81,23 @@ internal sealed class ApiHost : IAsyncDisposable
     }
 
     public Task<HttpResponseMessage> SendPublicAsync(HttpRequestMessage request) =>
-        SendAsync(_ports.Public, request);
+        SendAsync(_ports.Public, request, TestContext.Current.CancellationToken);
+
+    public Task<HttpResponseMessage> SendAbortableAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken
+    ) =>
+        SendAsync(_ports.Public, request, cancellationToken);
+
+    public AsyncServiceScope CreateScope() =>
+        _app.Services.CreateAsyncScope();
 
     public Task<HttpResponseMessage> SendInternalAsync(HttpRequestMessage request)
     {
         request.Version = HttpVersion.Version20;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
 
-        return SendAsync(_ports.Grpc, request);
+        return SendAsync(_ports.Grpc, request, TestContext.Current.CancellationToken);
     }
 
     public Task<HttpResponseMessage> GetPublicAsync(string path) =>
@@ -259,11 +268,15 @@ internal sealed class ApiHost : IAsyncDisposable
             .AllowAnonymous();
     }
 
-    private Task<HttpResponseMessage> SendAsync(int port, HttpRequestMessage request)
+    private Task<HttpResponseMessage> SendAsync(
+        int port,
+        HttpRequestMessage request,
+        CancellationToken cancellationToken
+    )
     {
         request.RequestUri = new Uri(new Uri($"{Loopback}:{port}"), request.RequestUri!.OriginalString);
 
-        return _http.SendAsync(request, TestContext.Current.CancellationToken);
+        return _http.SendAsync(request, cancellationToken);
     }
 
     private Metadata Headers(SecurityTokenDescriptor token) =>

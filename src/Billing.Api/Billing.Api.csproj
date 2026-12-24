@@ -26,6 +26,9 @@
     <Protobuf Include="../../contracts/proto/elwark/billing/admin/v1/operations_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
+    <Protobuf Include="../../contracts/proto/elwark/billing/events/v1/billing_events_service.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="Both" />
     <Protobuf Include="../../contracts/proto/elwark/billing/maintenance/v1/billing_maintenance_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />

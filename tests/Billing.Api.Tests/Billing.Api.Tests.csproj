@@ -11,6 +11,8 @@
   <ItemGroup>
     <Compile Include="../Shared/Architecture/UnitTestBoundaryTests.cs"
              Link="Shared/Architecture/UnitTestBoundaryTests.cs" />
+    <Compile Include="../Shared/Architecture/LoggerPlaceholderTests.cs"
+             Link="Shared/Architecture/LoggerPlaceholderTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Billing.Api/Billing.Api.csproj" />

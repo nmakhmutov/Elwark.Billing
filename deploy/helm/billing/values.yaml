@@ -1,5 +1,6 @@
 environment: Production
 fakeEnabled: false
+fakeWebhookSecret: ""
 image:
   api: ""
   worker: ""
@@ -11,6 +12,7 @@ connectionSecret: ""
 migrationSecret: ""
 tlsSecret: ""
 workerSecret: ""
+apiSecret: ""
 replicas:
   api: 2
 resources:

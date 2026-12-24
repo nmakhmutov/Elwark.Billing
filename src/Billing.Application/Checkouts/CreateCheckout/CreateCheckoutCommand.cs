@@ -164,6 +164,9 @@ internal sealed partial class CreateCheckoutCommandHandler(
             if (current.Status == CheckoutStatus.Completed)
                 return ReservationResult.Refused.Create(new Failure.CheckoutCompleted());
 
+            if (current.DeclinedAt is not null)
+                return ReservationResult.Refused.Create(new Failure.CheckoutDeclined());
+
             if (current.Status == CheckoutStatus.Pending)
             {
                 var resumed = await ResumeAsync(current, cancellationToken);

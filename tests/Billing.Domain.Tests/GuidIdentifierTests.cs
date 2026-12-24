@@ -18,7 +18,10 @@ public sealed class GuidIdentifierTests
     {
         var identifiers = Identifiers;
 
-        Assert.Equal([typeof(CheckoutId), typeof(EventId), typeof(OrderId), typeof(PriceId)], identifiers);
+        Assert.Equal(
+            [typeof(CheckoutId), typeof(EventId), typeof(LeaseId), typeof(OrderId), typeof(PriceId)],
+            identifiers
+        );
         Assert.All(identifiers, type =>
         {
             var arguments = FindAttribute(type)!.NamedArguments.ToDictionary(

@@ -1,4 +1,5 @@
 using Billing.Application;
+using Billing.Application.Delivery;
 using Billing.Infrastructure;
 using Billing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -30,6 +31,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         });
         builder.Services.AddBillingApplication();
         builder.AddBillingInfrastructure();
+        builder.Services.AddSingleton<IBillingEventSender, UnusedEventSender>();
         _host = builder.Build();
         await using var scope = CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();

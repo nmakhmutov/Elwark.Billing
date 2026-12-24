@@ -1,15 +1,15 @@
 using System;
-using System.Text.Json;
 using Billing.Domain;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
 namespace Billing.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class _20261224072946_InitialSchema : Migration
+public partial class _20261224091203_InitialSchema : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -35,6 +35,8 @@ public partial class _20261224072946_InitialSchema : Migration
                 expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 superseded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                provider_order_id = table.Column<string>(type: "text", nullable: true),
+                declined_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 currency = table.Column<string>(type: "text", nullable: false),
                 amount_minor = table.Column<long>(type: "bigint", nullable: false),
                 xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
@@ -67,16 +69,26 @@ public partial class _20261224072946_InitialSchema : Migration
                 id = table.Column<Guid>(type: "uuid", nullable: false),
                 provider_id = table.Column<string>(type: "text", nullable: false),
                 provider_event_id = table.Column<string>(type: "text", nullable: false),
-                order_id = table.Column<Guid>(type: "uuid", nullable: false),
+                kind = table.Column<int>(type: "integer", nullable: false),
+                provider_order_id = table.Column<string>(type: "text", nullable: false),
+                checkout_id = table.Column<Guid>(type: "uuid", nullable: true),
+                provider_item = table.Column<string>(type: "text", nullable: true),
+                amount_minor = table.Column<long>(type: "bigint", nullable: false),
+                currency = table.Column<string>(type: "text", nullable: false),
                 status = table.Column<int>(type: "integer", nullable: false),
-                payload = table.Column<JsonElement>(type: "jsonb", nullable: false),
+                review_reason = table.Column<int>(type: "integer", nullable: true),
                 received_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                processed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 attempts = table.Column<int>(type: "integer", nullable: false),
-                next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                lease_id = table.Column<Guid>(type: "uuid", nullable: true)
             },
             constraints: table =>
             {
                 table.PrimaryKey("pk_provider_events", x => x.id);
+                table.CheckConstraint("ck_provider_events_declined_columns", "kind <> 2 OR checkout_id IS NOT NULL");
+                table.CheckConstraint("ck_provider_events_kind", "kind BETWEEN 1 AND 4");
+                table.CheckConstraint("ck_provider_events_paid_columns", "kind <> 1 OR (checkout_id IS NOT NULL AND provider_item IS NOT NULL)");
             });
 
         migrationBuilder.CreateTable(
@@ -101,23 +113,24 @@ public partial class _20261224072946_InitialSchema : Migration
             columns: table => new
             {
                 id = table.Column<Guid>(type: "uuid", nullable: false),
-                checkout_id = table.Column<Guid>(type: "uuid", nullable: true),
-                account_id = table.Column<long>(type: "bigint", nullable: false),
+                checkout_id = table.Column<Guid>(type: "uuid", nullable: false),
                 product_id = table.Column<string>(type: "text", nullable: false),
+                account_id = table.Column<long>(type: "bigint", nullable: false),
                 sku = table.Column<string>(type: "text", nullable: false),
                 price_id = table.Column<Guid>(type: "uuid", nullable: false),
-                amount_minor = table.Column<long>(type: "bigint", nullable: false),
-                currency = table.Column<string>(type: "text", nullable: false),
-                attributes = table.Column<BillingAttribute[]>(type: "jsonb", nullable: false),
+                attributes = table.Column<SkuAttributes>(type: "jsonb", nullable: false),
                 provider_id = table.Column<string>(type: "text", nullable: false),
                 provider_item = table.Column<string>(type: "text", nullable: false),
-                provider_order_id = table.Column<string>(type: "text", nullable: true),
+                provider_order_id = table.Column<string>(type: "text", nullable: false),
                 status = table.Column<int>(type: "integer", nullable: false),
+                reversal_reason = table.Column<int>(type: "integer", nullable: true),
                 created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 purchased_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 reversed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                receipt_url = table.Column<string>(type: "text", nullable: true),
+                refund_requested_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                currency = table.Column<string>(type: "text", nullable: false),
+                amount_minor = table.Column<long>(type: "bigint", nullable: false),
                 xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
             },
             constraints: table =>
@@ -165,7 +178,10 @@ public partial class _20261224072946_InitialSchema : Migration
                 payload = table.Column<IBillingEventPayload>(type: "jsonb", nullable: false),
                 occurred_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 attempts = table.Column<int>(type: "integer", nullable: false),
-                next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                next_attempt_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                sequence = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityAlwaysColumn),
+                lease_id = table.Column<Guid>(type: "uuid", nullable: true)
             },
             constraints: table =>
             {
@@ -219,6 +235,13 @@ public partial class _20261224072946_InitialSchema : Migration
             filter: "superseded_at IS NULL");
 
         migrationBuilder.CreateIndex(
+            name: "ix_checkouts_provider_id_provider_order_id",
+            table: "checkouts",
+            columns: new[] { "provider_id", "provider_order_id" },
+            unique: true,
+            filter: "provider_order_id IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
             name: "ix_offer_prices_sku_country",
             table: "offer_prices",
             columns: new[] { "sku", "country" },
@@ -248,14 +271,20 @@ public partial class _20261224072946_InitialSchema : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
-            name: "ix_outbox_next_attempt_at_id",
+            name: "ix_outbox_order_id_event_type",
             table: "outbox",
-            columns: new[] { "next_attempt_at", "id" });
+            columns: new[] { "order_id", "event_type" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
-            name: "ix_outbox_order_id",
+            name: "ix_outbox_order_id_sequence",
             table: "outbox",
-            column: "order_id");
+            columns: new[] { "order_id", "sequence" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_outbox_product_id_next_attempt_at_sequence",
+            table: "outbox",
+            columns: new[] { "product_id", "next_attempt_at", "sequence" });
 
         migrationBuilder.CreateIndex(
             name: "ix_provider_events_next_attempt_at_id",
@@ -264,15 +293,21 @@ public partial class _20261224072946_InitialSchema : Migration
             filter: "next_attempt_at IS NOT NULL");
 
         migrationBuilder.CreateIndex(
-            name: "ix_provider_events_order_id",
-            table: "provider_events",
-            column: "order_id");
-
-        migrationBuilder.CreateIndex(
             name: "ix_provider_events_provider_id_provider_event_id",
             table: "provider_events",
             columns: new[] { "provider_id", "provider_event_id" },
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "ix_provider_events_provider_id_provider_order_id",
+            table: "provider_events",
+            columns: new[] { "provider_id", "provider_order_id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_provider_events_received_at_id",
+            table: "provider_events",
+            columns: new[] { "received_at", "id" },
+            filter: "status = 3");
 
         migrationBuilder.CreateIndex(
             name: "ix_provider_items_provider_id_provider_item",

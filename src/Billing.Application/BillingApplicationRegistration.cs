@@ -1,4 +1,6 @@
 using Billing.Application.Behaviors;
+using Billing.Application.Delivery;
+using Billing.Application.Payments;
 using FluentValidation;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,8 @@ public static class BillingApplicationRegistration
         {
             services.TryAddSingleton(TimeProvider.System);
             services.TryAddSingleton<MediatorDiagnostics>();
+            services.AddSingleton<BacklogWarnings>();
+            services.AddScoped<ProviderEventProcessor>();
             services.AddValidatorsFromAssembly(typeof(BillingApplicationRegistration).Assembly);
             services.AddMediator(options =>
             {

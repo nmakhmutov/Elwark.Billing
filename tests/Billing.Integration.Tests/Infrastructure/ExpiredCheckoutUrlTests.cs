@@ -59,7 +59,7 @@ public sealed class ExpiredCheckoutUrlTests(PostgresFixture postgres) : Database
     }
 
     [Fact]
-    public async Task ClearExpired_ReplayedIdempotencyKey_StillConflicts()
+    public async Task Cleanup_ExpiredUrls_KeepsReplayConflicts()
     {
         await Postgres.SeedCheckoutsAsync("expired", 1, CheckoutSeeding.Expired);
         await ClearAsync();

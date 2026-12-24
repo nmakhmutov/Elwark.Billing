@@ -15,6 +15,26 @@ public sealed class WorkerOptionsTests
     [Theory]
     [InlineData(WorkerServices.IntervalKey, "00:00:00", nameof(WorkerOptions.ClearExpiredCheckoutUrlsInterval))]
     [InlineData(WorkerServices.IntervalKey, "8.00:00:00", nameof(WorkerOptions.ClearExpiredCheckoutUrlsInterval))]
+    [InlineData(
+        WorkerServices.ProviderEventsIntervalKey,
+        "00:00:00",
+        nameof(WorkerOptions.ProcessProviderEventsInterval)
+    )]
+    [InlineData(
+        WorkerServices.ProviderEventsIntervalKey,
+        "8.00:00:00",
+        nameof(WorkerOptions.ProcessProviderEventsInterval)
+    )]
+    [InlineData(
+        WorkerServices.DeliveryIntervalKey,
+        "00:00:00",
+        nameof(WorkerOptions.DeliverBillingEventsInterval)
+    )]
+    [InlineData(
+        WorkerServices.DeliveryIntervalKey,
+        "8.00:00:00",
+        nameof(WorkerOptions.DeliverBillingEventsInterval)
+    )]
     [InlineData(WorkerServices.MaintenanceEndpointKey, "", "Maintenance:Endpoint")]
     [InlineData(WorkerServices.MaintenanceEndpointKey, "not-a-url", "Maintenance:Endpoint")]
     [InlineData(WorkerServices.MaintenanceEndpointKey, "ftp://api.test", "Maintenance:Endpoint")]

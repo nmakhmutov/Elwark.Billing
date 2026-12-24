@@ -6,7 +6,7 @@ metadata:
   name: {{ $.Release.Name }}-{{ $component }}
 spec:
   {{- if eq $component "api" }}
-  replicas: {{ $.Values.replicas.api }}
+  replicas: {{ ternary 1 $.Values.replicas.api $.Values.fakeEnabled }}
   {{- else }}
   replicas: 1
   strategy:
@@ -46,10 +46,18 @@ spec:
             {{- if $.Values.fakeEnabled }}
             - name: Billing__PublicOrigin
               value: {{ printf "https://%s" $.Values.publicHost | quote }}
+            {{- if $.Values.fakeWebhookSecret }}
+            - name: Billing__Providers__Fake__WebhookSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.fakeWebhookSecret | quote }}
+                  key: Billing__Providers__Fake__WebhookSecret
+            {{- end }}
             {{- end }}
             {{- if not $.Values.products }}
             {{- fail "products must list at least one product" }}
             {{- end }}
+            {{- $delivers := false }}
             {{- range $index, $product := $.Values.products }}
             {{- if not $product.returnOrigins }}
             {{- fail (printf "products[%d].returnOrigins must list at least one origin" $index) }}
@@ -62,6 +70,26 @@ spec:
             - name: Billing__Products__{{ $index }}__ReturnOrigins__{{ $position }}
               value: {{ $origin | quote }}
             {{- end }}
+            {{- if $product.eventsEndpoint }}
+            {{- $delivers = true }}
+            {{- if not (hasPrefix "https://" $product.eventsEndpoint) }}
+            {{- fail (printf "products[%d].eventsEndpoint must be an HTTPS URL" $index) }}
+            {{- end }}
+            - name: Billing__Products__{{ $index }}__EventsEndpoint
+              value: {{ $product.eventsEndpoint | quote }}
+            - name: Billing__Products__{{ $index }}__EventsScope
+              value: {{ required "products[].eventsScope is required with eventsEndpoint" $product.eventsScope | quote }}
+            {{- if $product.eventsRootCertificateSecret }}
+            - name: Billing__Products__{{ $index }}__EventsRootCertificatePem
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $product.eventsRootCertificateSecret | quote }}
+                  key: ca.crt
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if $delivers }}
+            {{- include "billing.delivery" $.Values | nindent 12 }}
             {{- end }}
             {{- else }}
             {{- include "billing.hostEnvironment" $.Values | nindent 12 }}

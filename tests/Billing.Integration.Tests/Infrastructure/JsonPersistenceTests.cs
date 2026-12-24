@@ -1,7 +1,8 @@
-using System.Text.Json;
+using Billing.Application.Payments;
 using Billing.Domain;
 using Billing.Domain.Checkouts;
 using Billing.Domain.Offers;
+using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Entities;
 using Billing.Integration.Tests.Support;
@@ -31,7 +32,6 @@ public sealed class JsonPersistenceTests(PostgresFixture postgres) : DatabaseTes
         var offered = new SkuAttributes([new SkuAttribute("seats", "3")]);
         var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero).AddMicroseconds(123);
         var reversedAt = now.AddSeconds(1);
-        using var document = JsonDocument.Parse("{\"status\":\"completed\",\"amount_minor\":123}");
 
         var offer = Offer.Create(sku, productId, offered, now);
         db.Add(offer);
@@ -57,27 +57,16 @@ public sealed class JsonPersistenceTests(PostgresFixture postgres) : DatabaseTes
         );
         db.Add(checkout);
 
-        var order = db.Add(new OrderRow());
-        order.Property(x => x.Id).CurrentValue = orderId;
-        order.Property(x => x.CheckoutId).CurrentValue = checkoutId;
-        order.Property(x => x.AccountId).CurrentValue = accountId;
-        order.Property(x => x.ProductId).CurrentValue = productId;
-        order.Property(x => x.Sku).CurrentValue = sku;
-        order.Property(x => x.PriceId).CurrentValue = priceId;
-        order.Property(x => x.Currency).CurrentValue = "EUR";
-        order.Property(x => x.Attributes).CurrentValue = attributes;
-        order.Property(x => x.ProviderId).CurrentValue = providerId;
-        order.Property(x => x.ProviderItem).CurrentValue = "item";
-        order.Property(x => x.CreatedAt).CurrentValue = now;
-        order.Property(x => x.UpdatedAt).CurrentValue = now;
-
-        var providerEvent = db.Add(new ProviderEventRow());
-        providerEvent.Property(x => x.Id).CurrentValue = new EventId(Guid.NewGuid());
-        providerEvent.Property(x => x.ProviderId).CurrentValue = providerId;
-        providerEvent.Property(x => x.ProviderEventId).CurrentValue = "provider-event";
-        providerEvent.Property(x => x.OrderId).CurrentValue = orderId;
-        providerEvent.Property(x => x.Payload).CurrentValue = document.RootElement;
-        providerEvent.Property(x => x.ReceivedAt).CurrentValue = now;
+        var order = Order.Open(orderId, checkout, new ProviderOrderId("provider-order"), now);
+        db.Add(order);
+        var notification = PaymentNotification.Paid.Create(
+            new ProviderEventId("provider-event"),
+            new ProviderOrderId("provider-order"),
+            new Money(123, new Currency("EUR")),
+            checkoutId,
+            new ProviderItem("item")
+        );
+        db.Add(ProviderEventRow.From(new EventId(Guid.NewGuid()), providerId, notification, now));
 
         db.Add(OutboxRow.From(productId, new PurchaseCompletedPayload(
             completedId,
@@ -101,7 +90,7 @@ public sealed class JsonPersistenceTests(PostgresFixture postgres) : DatabaseTes
 
         var savedOffer = await db.Set<Offer>().SingleAsync(ct);
         var savedCheckout = await db.Set<Checkout>().SingleAsync(ct);
-        var savedOrder = await db.Set<OrderRow>().SingleAsync(ct);
+        var savedOrder = await db.Set<Order>().SingleAsync(ct);
         var savedProviderEvent = await db.Set<ProviderEventRow>().SingleAsync(ct);
         var savedCompleted = await db.Set<OutboxRow>().SingleAsync(x => x.Id == completedId, ct);
         var savedReversed = await db.Set<OutboxRow>().SingleAsync(x => x.Id == reversedId, ct);
@@ -109,9 +98,8 @@ public sealed class JsonPersistenceTests(PostgresFixture postgres) : DatabaseTes
         var reversedPayload = Assert.IsType<PurchaseReversedPayload>(savedReversed.Payload);
         Assert.Equal(offered, savedOffer.Attributes);
         Assert.Equal(offered, savedCheckout.Attributes);
-        Assert.Equal(attributes, savedOrder.Attributes);
-        Assert.Equal("completed", savedProviderEvent.Payload.GetProperty("status").GetString());
-        Assert.Equal(123, savedProviderEvent.Payload.GetProperty("amount_minor").GetInt32());
+        Assert.Equal(offered, savedOrder.Attributes);
+        Assert.Equal(notification, savedProviderEvent.ToNotification());
         Assert.Equal(savedCompleted.Id, savedCompleted.Payload.EventId);
         Assert.Equal(now, savedCompleted.OccurredAt);
         Assert.Equal(now, savedCompleted.Payload.OccurredAt);

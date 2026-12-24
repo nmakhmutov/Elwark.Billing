@@ -1,4 +1,5 @@
 using Billing.Domain.Checkouts;
+using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -17,14 +18,15 @@ internal static class DbUpdateExceptionExtensions
             }
             && exception.Entries.Any(entry => entry.State is EntityState.Added or EntityState.Modified
                 && (entry.Entity is Checkout
-                    && model.Matches(typeof(Checkout), name, nameof(Checkout.ProductId),
-                        nameof(Checkout.AccountId), nameof(Checkout.IdempotencyKey))
+                    && (model.Matches(typeof(Checkout), name, nameof(Checkout.ProductId),
+                            nameof(Checkout.AccountId), nameof(Checkout.IdempotencyKey))
+                        || model.Matches(typeof(Checkout), name, nameof(Checkout.ProviderId),
+                            nameof(Checkout.ProviderOrderId)))
                     || entry.Entity is ProviderEventRow
                     && model.Matches(typeof(ProviderEventRow), name, nameof(ProviderEventRow.ProviderId),
                         nameof(ProviderEventRow.ProviderEventId))
-                    || entry.Entity is OrderRow
-                    && model.Matches(typeof(OrderRow), name, nameof(OrderRow.ProviderId),
-                        nameof(OrderRow.ProviderOrderId))));
+                    || entry.Entity is Order
+                    && model.Matches(typeof(Order), name, nameof(Order.ProviderId), nameof(Order.ProviderOrderId))));
     }
 
     extension(IModel model)

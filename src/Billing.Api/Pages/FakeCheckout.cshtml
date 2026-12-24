@@ -1,4 +1,5 @@
-@page "/fake-checkout/{id:guid}"
+@page "/fake-checkout/{id:guid}/{operation?}"
+@using Billing.Domain.Checkouts
 @model FakeCheckoutModel
 <!DOCTYPE html>
 <html lang="ru">
@@ -18,6 +19,18 @@
     <p>Деньги не списываются: это тестовый провайдер.</p>
     <p>Товар: @Model.Checkout.Sku</p>
     <p>Сумма: @Model.Checkout.DisplayPrice</p>
+    @if (Model.Checkout.IsReversed)
+    {
+        <p role="status">Платёж возвращён.</p>
+    }
+    else if (Model.Checkout.Status == CheckoutStatus.Completed)
+    {
+        <p role="status">Оплата получена.</p>
+    }
+    else if (Model.Checkout.IsDeclined)
+    {
+        <p role="status">Оплата отклонена.</p>
+    }
     @if (Model.Checkout.IsOpen)
     {
         <form method="post" action="/fake-checkout/@Model.CheckoutId/pay" asp-antiforgery="true">

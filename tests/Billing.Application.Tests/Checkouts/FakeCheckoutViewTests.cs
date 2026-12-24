@@ -14,7 +14,15 @@ public sealed class FakeCheckoutViewTests
     public void DisplayPrice_CurrencyMinorUnits_ShowsMajorUnits(long minorUnits, string currency, string expected)
     {
         var price = new Money(minorUnits, new Currency(currency));
-        var view = new FakeCheckoutView(new SkuId("sku"), price, CheckoutStatus.Pending, true);
+        var view = new FakeCheckoutView(
+            new SkuId("sku"),
+            price,
+            CheckoutStatus.Pending,
+            true,
+            false,
+            false,
+            "https://shop.example"
+        );
 
         var displayed = view.DisplayPrice;
 

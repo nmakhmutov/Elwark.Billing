@@ -19,6 +19,9 @@ internal sealed partial class TimeoutOptions
     [Range(1, 3_600)]
     public int WebhookSeconds { get; init; } = 10;
 
+    [Range(1, 3_600)]
+    public int WebhookBodySeconds { get; init; } = 3;
+
     [OptionsValidator]
     internal sealed partial class Validator : IValidateOptions<TimeoutOptions>;
 }

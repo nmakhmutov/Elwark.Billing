@@ -1,5 +1,5 @@
+using Billing.Application.Orders;
 using Billing.Domain;
-using Billing.Domain.Checkouts;
 using Billing.Domain.Extensions;
 using Billing.Domain.PaymentProviders;
 using Mediator;
@@ -8,7 +8,7 @@ namespace Billing.Application.Checkouts.GetFakeCheckout;
 
 public sealed record GetFakeCheckoutQuery(CheckoutId Id) : IQuery<Result<FakeCheckoutView>>;
 
-internal sealed class GetFakeCheckoutQueryHandler(ICheckoutReader checkouts, TimeProvider clock)
+internal sealed class GetFakeCheckoutQueryHandler(ICheckoutReader checkouts, IOrderReader orders, TimeProvider clock)
     : IQueryHandler<GetFakeCheckoutQuery, Result<FakeCheckoutView>>
 {
     public async ValueTask<Result<FakeCheckoutView>> Handle(
@@ -20,9 +20,8 @@ internal sealed class GetFakeCheckoutQueryHandler(ICheckoutReader checkouts, Tim
         if (stored is null)
             return new Failure.CheckoutNotFound();
 
-        var state = new CheckoutState(stored.Status, stored.Url, stored.ExpiresAt, clock.UtcNow);
-        var view = new FakeCheckoutView(stored.Sku, stored.Price, state.Status, state.Url is not null);
+        var reversed = await orders.IsReversedAsync(query.Id, cancellationToken);
 
-        return new Success<FakeCheckoutView>(view);
+        return new Success<FakeCheckoutView>(FakeCheckoutView.From(stored, reversed, clock.UtcNow));
     }
 }

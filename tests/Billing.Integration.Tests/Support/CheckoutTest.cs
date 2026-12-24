@@ -25,19 +25,24 @@ public abstract class CheckoutTest(PostgresFixture postgres) : DatabaseTest(post
         await Postgres.SeedProviderAsync(PaymentProvider.Fake, 10);
         await Postgres.SeedOfferAsync(CatalogSeeding.Sku, TestProducts.Folio, PaymentProvider.Fake);
         Host = await ApiHost.StartAsync(
-            new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:PostgreSQL"] = Postgres.ConnectionString,
-                ["Billing:Providers:Fake:Enabled"] = bool.TrueString
-            },
-            services =>
-            {
-                services.AddSingleton<TimeProvider>(Clock);
-                services.AddSingleton<IPaymentProvider, RejectingProvider>();
-                services.AddSingleton<IPaymentProvider>(Gated);
-            }
+            Settings(),
+            ConfigureServices
         );
     }
+
+    private protected virtual void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<TimeProvider>(Clock);
+        services.AddSingleton<IPaymentProvider, RejectingProvider>();
+        services.AddSingleton<IPaymentProvider>(Gated);
+    }
+
+    private protected virtual Dictionary<string, string?> Settings() =>
+        new()
+        {
+            ["ConnectionStrings:PostgreSQL"] = Postgres.ConnectionString,
+            ["Billing:Providers:Fake:Enabled"] = bool.TrueString
+        };
 
     public override async ValueTask DisposeAsync()
     {

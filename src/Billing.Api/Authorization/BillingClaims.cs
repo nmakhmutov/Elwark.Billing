@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Billing.Api.Configuration;
 using Billing.Application;
+using Billing.Infrastructure.Security;
 
 namespace Billing.Api.Authorization;
 
@@ -15,7 +16,10 @@ internal static class BillingClaims
     private const string ClientCredentials = "client_credentials";
 
     internal static IReadOnlySet<string> ReservedClients { get; } =
-        new HashSet<string>([Identity, Backoffice, Worker], StringComparer.Ordinal);
+        new HashSet<string>(
+            [Identity, Backoffice, Worker, MachineTokenOptions.ApiClientId],
+            StringComparer.Ordinal
+        );
 
     extension(ClaimsPrincipal user)
     {

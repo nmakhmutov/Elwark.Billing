@@ -28,11 +28,16 @@ internal sealed class CheckoutConfiguration : IEntityTypeConfiguration<Checkout>
         builder.Property(x => x.ExpiresAt).IsRequired(true);
         builder.Property(x => x.SupersededAt).IsRequired(false);
         builder.Property(x => x.UpdatedAt).IsRequired(true);
+        builder.Property(x => x.ProviderOrderId).IsRequired(false);
+        builder.Property(x => x.DeclinedAt).IsRequired(false);
         builder.ConfigureAggregateRoot();
 
         builder.HasIndex(x => new { x.ProductId, x.AccountId, x.IdempotencyKey })
             .IsUnique()
             .HasFilter("superseded_at IS NULL");
+        builder.HasIndex(x => new { x.ProviderId, x.ProviderOrderId })
+            .IsUnique()
+            .HasFilter("provider_order_id IS NOT NULL");
         builder.HasIndex(x => x.ExpiresAt)
             .HasFilter("url IS NOT NULL");
     }

@@ -18,4 +18,7 @@ public sealed class CheckoutException : DomainException
 
     public static CheckoutException AlreadyCompleted() =>
         new(nameof(AlreadyCompleted), "A completed checkout cannot be replaced.");
+
+    public static CheckoutException PaymentRequired() =>
+        new(nameof(PaymentRequired), "A payment requires the provider order it belongs to.");
 }

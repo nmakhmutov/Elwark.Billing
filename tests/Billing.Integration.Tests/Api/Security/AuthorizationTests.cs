@@ -202,23 +202,13 @@ public sealed class AuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DeliverBillingEvents_WorkerToken_ReturnsUnimplemented()
+    public async Task DeliverBillingEvents_WorkerToken_ReachesStorage()
     {
         var token = TestTokens.Maintenance();
 
         var error = await Assert.ThrowsAsync<RpcException>(() => _host.DeliverBillingEventsAsync(token));
 
-        Assert.Equal(StatusCode.Unimplemented, error.StatusCode);
-    }
-
-    [Fact]
-    public async Task ProcessProviderEvents_WorkerToken_ReturnsUnimplemented()
-    {
-        var token = TestTokens.Maintenance();
-
-        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ProcessProviderEventsAsync(token));
-
-        Assert.Equal(StatusCode.Unimplemented, error.StatusCode);
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
     }
 
     [Fact]

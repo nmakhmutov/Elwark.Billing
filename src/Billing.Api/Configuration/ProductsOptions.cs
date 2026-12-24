@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Billing.Api.Authorization;
 using Billing.Application;
 using Billing.Domain;
@@ -35,6 +37,8 @@ public sealed class ProductsOptions
         {
             var failures = new List<string>();
             var clients = new HashSet<string>(StringComparer.Ordinal);
+            var receivers = new HashSet<string>(StringComparer.Ordinal);
+            var scopes = new HashSet<string>(StringComparer.Ordinal);
             for (var index = 0; index < options.Products.Count; index++)
             {
                 var product = options.Products[index];
@@ -51,6 +55,23 @@ public sealed class ProductsOptions
                     failures.Add(
                         $"`{key}:{nameof(product.ReturnOrigins)}` must list HTTPS origins with ASCII (punycode) hosts."
                     );
+
+                if (product.EventsEndpoint.IsEmpty)
+                    continue;
+
+                if (!IsAllowedEndpoint(product.EventsEndpoint))
+                    failures.Add($"`{key}:{nameof(product.EventsEndpoint)}` must be an HTTPS origin.");
+
+                if (product.EventsScope.IsEmpty || product.EventsScope.Any(char.IsWhiteSpace))
+                    failures.Add($"`{key}:{nameof(product.EventsScope)}` must name one scope.");
+                else if (!scopes.Add(product.EventsScope))
+                    failures.Add($"`{key}:{nameof(product.EventsScope)}` is used by two products.");
+
+                if (product.EventsRootCertificatePem.IsNotEmpty && !HasCertificates(product))
+                    failures.Add($"`{key}:{nameof(product.EventsRootCertificatePem)}` must hold PEM certificates.");
+
+                if (!receivers.Add(product.Id))
+                    failures.Add($"`{key}:{nameof(product.EventsEndpoint)}` is configured twice for one product.");
             }
 
             return failures.IsEmpty ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
@@ -58,6 +79,29 @@ public sealed class ProductsOptions
 
         private bool IsAllowed(string value) =>
             WebOrigin.TryParse(value, out var origin) && (origin.IsSecure || environment.IsDevelopment());
+
+        private bool IsAllowedEndpoint(string value) =>
+            Uri.TryCreate(value, UriKind.Absolute, out var endpoint)
+            && (endpoint.Scheme == Uri.UriSchemeHttps
+                || endpoint.Scheme == Uri.UriSchemeHttp && environment.IsDevelopment())
+            && endpoint is { UserInfo: "", Query: "", Fragment: "", AbsolutePath: "/" };
+
+        private static bool HasCertificates(ProductRegistration product)
+        {
+            try
+            {
+                var roots = product.LoadEventsRoots();
+                var found = roots.IsNotEmpty;
+                foreach (var root in roots)
+                    root.Dispose();
+
+                return found;
+            }
+            catch (CryptographicException)
+            {
+                return false;
+            }
+        }
     }
 }
 
@@ -68,4 +112,19 @@ public sealed class ProductRegistration
     public string ClientId { get; set => field = value ?? ""; } = "";
 
     public IList<string> ReturnOrigins { get; set => field = value ?? []; } = [];
+
+    public string EventsEndpoint { get; set => field = value ?? ""; } = "";
+
+    public string EventsScope { get; set => field = value ?? ""; } = "";
+
+    public string EventsRootCertificatePem { get; set => field = value ?? ""; } = "";
+
+    internal X509Certificate2Collection LoadEventsRoots()
+    {
+        var roots = new X509Certificate2Collection();
+        if (EventsRootCertificatePem.IsNotEmpty)
+            roots.ImportFromPem(EventsRootCertificatePem);
+
+        return roots;
+    }
 }

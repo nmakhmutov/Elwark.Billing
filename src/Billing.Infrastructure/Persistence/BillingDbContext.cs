@@ -26,5 +26,8 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
         builder.Properties<IdempotencyKey>().HaveConversion<IdempotencyKeyConverter>();
         builder.Properties<ReturnUrl>().HaveConversion<ReturnUrlConverter>();
         builder.Properties<HostedUrl>().HaveConversion<HostedUrlConverter>();
+        builder.Properties<ProviderOrderId>().HaveConversion<ProviderOrderIdConverter>();
+        builder.Properties<ProviderEventId>().HaveConversion<ProviderEventIdConverter>();
+        builder.Properties<LeaseId>().HaveConversion<LeaseIdConverter>();
     }
 }

@@ -11,4 +11,10 @@ internal sealed class WorkerOptions
 
     [Range(typeof(TimeSpan), ShortestInterval, LongestInterval)]
     public TimeSpan ClearExpiredCheckoutUrlsInterval { get; init; } = TimeSpan.FromMinutes(5);
+
+    [Range(typeof(TimeSpan), ShortestInterval, LongestInterval)]
+    public TimeSpan ProcessProviderEventsInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    [Range(typeof(TimeSpan), ShortestInterval, LongestInterval)]
+    public TimeSpan DeliverBillingEventsInterval { get; init; } = TimeSpan.FromSeconds(30);
 }

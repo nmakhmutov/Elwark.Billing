@@ -51,6 +51,20 @@
       optional: true
 {{- end }}
 
+{{- define "billing.delivery" -}}
+{{- $endpoint := required "identityTokenEndpoint is required" .identityTokenEndpoint -}}
+{{- if not (hasPrefix "https://" $endpoint) -}}
+{{- fail "identityTokenEndpoint must be an HTTPS URL" -}}
+{{- end -}}
+- name: MachineTokens__Endpoint
+  value: {{ $endpoint | quote }}
+- name: MachineTokens__ClientSecret
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "apiSecret is required to deliver events" .apiSecret | quote }}
+      key: MachineTokens__ClientSecret
+{{- end }}
+
 {{- define "billing.security" -}}
 allowPrivilegeEscalation: false
 readOnlyRootFilesystem: true
