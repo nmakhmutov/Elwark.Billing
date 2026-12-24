@@ -15,6 +15,13 @@ public sealed partial class PageRequest
     public static string NextToken(int offset) =>
         Base64Url.EncodeToString(Encoding.ASCII.GetBytes(offset.ToString(CultureInfo.InvariantCulture)));
 
+    internal static string? NextTokenAfter(PageWindow window)
+    {
+        var offset = window.Offset + window.Limit;
+
+        return offset <= PageWindow.MaximumOffset ? NextToken(offset) : null;
+    }
+
     public static PageWindow ToDomain(PageRequest? page)
     {
         var requested = page ?? new PageRequest();

@@ -19,6 +19,9 @@ public sealed class OfferException : DomainException
     public static OfferException PriceMissing() =>
         new(nameof(PriceMissing), "The offer has no such price.");
 
+    public static OfferException ProviderRepeated() =>
+        new(nameof(ProviderRepeated), "A price lists a provider once.");
+
     public static OfferException ProviderItemRequired() =>
         new(nameof(ProviderItemRequired), "A provider item requires a provider and an item.");
 }

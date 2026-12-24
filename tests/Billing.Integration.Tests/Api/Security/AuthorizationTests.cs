@@ -67,23 +67,23 @@ public sealed class AuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Authorize_DelegatedViewerReading_AllowsCall()
+    public async Task Authorize_DelegatedViewerReading_ReachesStorage()
     {
         var token = TestTokens.Staff("billing.viewer");
 
-        var response = await _host.ReadAsync(token);
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.ReadAsync(token));
 
-        Assert.NotNull(response);
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
     }
 
     [Fact]
-    public async Task Authorize_DelegatedAdminWriting_AllowsCall()
+    public async Task Authorize_DelegatedAdminWriting_ReachesStorage()
     {
         var token = TestTokens.Staff();
 
-        var response = await _host.WriteAsync(token);
+        var error = await Assert.ThrowsAsync<RpcException>(() => _host.WriteAsync(token));
 
-        Assert.NotNull(response);
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
     }
 
     [Fact]

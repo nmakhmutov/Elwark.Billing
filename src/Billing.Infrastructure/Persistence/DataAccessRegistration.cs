@@ -30,6 +30,9 @@ internal static class DataAccessRegistration
             services.AddScoped<IProviderEventRepository, ProviderEventRepository>();
             services.AddScoped<IOutboxRepository, OutboxRepository>();
             services.AddScoped<IOutboxReader, OutboxReader>();
+            services.AddScoped<ICatalogAdministrationReader, CatalogAdministrationReader>();
+            services.AddScoped<IProviderReader, ProviderReader>();
+            services.AddScoped<IOrderLedgerReader, OrderLedgerReader>();
         }
     }
 }

@@ -34,6 +34,41 @@ public sealed class OfferPrice
             UpdatedAt = now
         };
 
+    internal bool Apply(
+        Money price,
+        Country? country,
+        bool active,
+        IReadOnlyList<ProviderRoute> routes,
+        DateTimeOffset now
+    )
+    {
+        var changed = Price != price || Country != country || Active != active;
+        Price = price;
+        Country = country;
+        Active = active;
+
+        var dropped = _providerItems.RemoveAll(item => !routes.Any(route => route.ProviderId == item.ProviderId));
+        changed |= dropped > 0;
+        foreach (var route in routes)
+        {
+            var existing = _providerItems.SingleOrDefault(item => item.ProviderId == route.ProviderId);
+            if (existing is null)
+            {
+                _providerItems.Add(OfferProviderItem.Create(Id, route));
+                changed = true;
+            }
+            else
+            {
+                changed |= existing.Apply(route);
+            }
+        }
+
+        if (changed)
+            UpdatedAt = now;
+
+        return changed;
+    }
+
     internal void ChangeTo(Money price, DateTimeOffset now)
     {
         Price = price;
@@ -51,7 +86,7 @@ public sealed class OfferPrice
         if (_providerItems.Any(existing => existing.ProviderId == providerId))
             return false;
 
-        _providerItems.Add(OfferProviderItem.Create(Id, providerId, item, priority));
+        _providerItems.Add(OfferProviderItem.Create(Id, new ProviderRoute(providerId, item, true, priority)));
         UpdatedAt = now;
 
         return true;

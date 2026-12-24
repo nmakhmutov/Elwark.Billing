@@ -72,7 +72,8 @@ public sealed class LimitsTests
     public async Task ListOrders_SameDelegatedSubjectOverLimit_ReturnsResourceExhausted()
     {
         await using var host = await ApiHost.StartAsync(SingleGrpc());
-        await host.ReadAsync(Delegated(FirstSubject));
+        var first = await Assert.ThrowsAsync<RpcException>(() => host.ReadAsync(Delegated(FirstSubject)));
+        Assert.Equal(StatusCode.Unavailable, first.StatusCode);
 
         var error = await Assert.ThrowsAsync<RpcException>(() => host.ReadAsync(Delegated(FirstSubject)));
 
@@ -83,11 +84,12 @@ public sealed class LimitsTests
     public async Task ListOrders_OtherDelegatedSubject_UsesOwnBucket()
     {
         await using var host = await ApiHost.StartAsync(SingleGrpc());
-        await host.ReadAsync(Delegated(FirstSubject));
+        var first = await Assert.ThrowsAsync<RpcException>(() => host.ReadAsync(Delegated(FirstSubject)));
+        Assert.Equal(StatusCode.Unavailable, first.StatusCode);
 
-        var response = await host.ReadAsync(Delegated(SecondSubject));
+        var error = await Assert.ThrowsAsync<RpcException>(() => host.ReadAsync(Delegated(SecondSubject)));
 
-        Assert.NotNull(response);
+        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
     }
 
     [Fact]

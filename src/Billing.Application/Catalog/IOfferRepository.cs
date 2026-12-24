@@ -9,5 +9,13 @@ public interface IOfferRepository
 
     Task<Offer?> LoadForCreationAsync(SkuId sku, CancellationToken cancellationToken);
 
+    Task<Offer?> LoadForUpdateAsync(SkuId sku, CancellationToken cancellationToken);
+
+    Task<SkuId?> FindSkuAsync(PriceId id, CancellationToken cancellationToken);
+
     void Add(Offer offer);
+
+    void Remove(Offer offer);
+
+    void Remove(OfferPrice price);
 }

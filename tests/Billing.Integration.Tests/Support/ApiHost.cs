@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Billing.Api.Hosting;
 using Billing.Infrastructure.Persistence;
 using Elwark.Contracts.Billing.Admin.V1;
+using Elwark.Contracts.Billing.Events.V1;
 using Elwark.Contracts.Billing.Maintenance.V1;
 using Elwark.Contracts.Billing.V1;
 using Google.Protobuf.WellKnownTypes;
@@ -106,26 +107,26 @@ internal sealed class ApiHost : IAsyncDisposable
     public Task<HttpResponseMessage> GetInternalAsync(string path) =>
         SendInternalAsync(new HttpRequestMessage(HttpMethod.Get, path));
 
-    public Task<GetOrderResponse> UnprotectedAsync(SecurityTokenDescriptor token) =>
-        new OperationsService.OperationsServiceClient(_channel).GetOrderAsync(
-            new GetOrderRequest(),
-            Headers(token),
-            cancellationToken: TestContext.Current.CancellationToken
-        ).ResponseAsync;
+    public OperationsService.OperationsServiceClient Operations => new(_channel);
+
+    public CallOptions Call(SecurityTokenDescriptor? token = null) =>
+        new(token is null ? null : Headers(token), cancellationToken: TestContext.Current.CancellationToken);
+
+    public Task<HandleBillingEventResponse> UnprotectedAsync(SecurityTokenDescriptor token) =>
+        new BillingEventsService.BillingEventsServiceClient(_channel)
+            .HandleBillingEventAsync(new HandleBillingEventRequest(), Call(token))
+            .ResponseAsync;
 
     public Task<ListOrdersResponse> ReadAsync(SecurityTokenDescriptor token) =>
-        new OperationsService.OperationsServiceClient(_channel).ListOrdersAsync(
-            new ListOrdersRequest(),
-            Headers(token),
-            cancellationToken: TestContext.Current.CancellationToken
-        ).ResponseAsync;
+        Operations.ListOrdersAsync(new ListOrdersRequest(), Call(token)).ResponseAsync;
 
     public Task<Empty> WriteAsync(SecurityTokenDescriptor token) =>
-        new OperationsService.OperationsServiceClient(_channel).RefundOrderAsync(
-            new RefundOrderRequest(),
-            Headers(token),
-            cancellationToken: TestContext.Current.CancellationToken
-        ).ResponseAsync;
+        Operations
+            .RefundOrderAsync(
+                new RefundOrderRequest { OrderId = OrderId.From(new Billing.Domain.OrderId(Guid.CreateVersion7())) },
+                Call(token)
+            )
+            .ResponseAsync;
 
     public Task<ListReceiptsResponse> ReceiptsAsync(
         SecurityTokenDescriptor token,
@@ -239,7 +240,7 @@ internal sealed class ApiHost : IAsyncDisposable
         _app = builder.Build();
         _app.UseBillingApi();
         _app.MapBillingEndpoints();
-        _app.MapGrpcService<OperationsProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
+        _app.MapGrpcService<UnprotectedProbe>().RequireRateLimiting(RateLimitPolicies.Grpc);
         MapHttpProbes(_app);
         _channel = GrpcChannel.ForAddress($"{Loopback}:{_ports.Grpc}");
         await _app.StartAsync(TestContext.Current.CancellationToken);

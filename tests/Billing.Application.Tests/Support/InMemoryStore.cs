@@ -24,6 +24,25 @@ internal sealed class InMemoryStore : IOfferRepository, IPaymentProviderReposito
     public Task<PaymentProvider?> LoadForRegistrationAsync(ProviderId id, CancellationToken cancellationToken) =>
         Task.FromResult(Providers.SingleOrDefault(provider => provider.Id == id));
 
+    public Task<Offer?> LoadForUpdateAsync(SkuId sku, CancellationToken cancellationToken) =>
+        LoadSharedAsync(sku, cancellationToken);
+
+    public Task<SkuId?> FindSkuAsync(PriceId id, CancellationToken cancellationToken) =>
+        Task.FromResult(Offers
+            .Where(offer => offer.Prices.Any(price => price.Id == id))
+            .Select(offer => (SkuId?)offer.Sku)
+            .SingleOrDefault());
+
+    public void Remove(Offer offer) =>
+        Offers.Remove(offer);
+
+    public void Remove(OfferPrice price)
+    {
+    }
+
+    public Task<PaymentProvider?> LoadForUpdateAsync(ProviderId id, CancellationToken cancellationToken) =>
+        LoadForRegistrationAsync(id, cancellationToken);
+
     public Task<Offer?> LoadSharedAsync(SkuId sku, CancellationToken cancellationToken) =>
         Task.FromResult(Offers.SingleOrDefault(offer => offer.Sku == sku));
 

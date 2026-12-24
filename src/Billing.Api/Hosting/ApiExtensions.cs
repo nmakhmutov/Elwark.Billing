@@ -61,6 +61,8 @@ internal static class ApiExtensions
                 .RequireRateLimiting(RateLimitPolicies.Grpc);
             app.MapGrpcService<ReceiptsGrpcService>()
                 .RequireRateLimiting(RateLimitPolicies.Receipts);
+            app.MapGrpcService<OperationsGrpcService>()
+                .RequireRateLimiting(RateLimitPolicies.Grpc);
             app.MapRazorPages();
             app.MapGrpcService<BillingMaintenanceGrpcService>()
                 .RequireRateLimiting(RateLimitPolicies.Grpc)

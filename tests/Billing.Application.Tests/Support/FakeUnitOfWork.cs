@@ -4,6 +4,8 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 {
     public bool LosesPlainCommits { get; set; }
 
+    public bool LosesToDuplicate { get; set; }
+
     public async Task<TransactionOutcome<T>.CommitOutcome> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> action,
         CancellationToken cancellationToken
@@ -22,6 +24,9 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
         CancellationToken cancellationToken
     )
     {
+        if (LosesToDuplicate)
+            return new TransactionOutcome<T>.Duplicated();
+
         var step = await action(cancellationToken);
 
         return step switch

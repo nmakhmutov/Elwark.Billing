@@ -9,8 +9,149 @@ public sealed class OfferTests
     private static readonly Money Price = new(100, new Currency("EUR"));
     private static readonly Money OtherPrice = new(200, new Currency("EUR"));
     private static readonly Country Germany = new("DE");
+    private static readonly ProductId Folio = new("folio");
 
     private readonly Offer _offer = Offer.Create(new SkuId("sku"), new ProductId("folio"), SkuAttributes.None, Now);
+
+    [Fact]
+    public void Revise_OtherProduct_IsRefused()
+    {
+        var result = _offer.Revise(new ProductId("fit"), SkuAttributes.None, true, Later);
+
+        Assert.IsType<ReviseOfferResult.ProductImmutable>(result);
+        Assert.Equal(Now, _offer.UpdatedAt);
+    }
+
+    [Fact]
+    public void Revise_SameState_KeepsUpdateTime()
+    {
+        var result = _offer.Revise(Folio, SkuAttributes.None, true, Later);
+
+        Assert.IsType<ReviseOfferResult.Unchanged>(result);
+        Assert.Equal(Now, _offer.UpdatedAt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Revise_ActiveChangedAndBack_FollowsTheRequest(bool active)
+    {
+        _offer.Revise(Folio, SkuAttributes.None, !active, Now);
+
+        var result = _offer.Revise(Folio, SkuAttributes.None, active, Later);
+
+        Assert.IsType<ReviseOfferResult.Revised>(result);
+        Assert.Equal(active, _offer.Active);
+        Assert.Equal(Later, _offer.UpdatedAt);
+    }
+
+    [Fact]
+    public void SetPrice_UnknownId_AddsThePriceWithItsRoutes()
+    {
+        var id = NewId();
+
+        var result = _offer.SetPrice(id, Price, null, true, [Route("fake")], Later);
+
+        Assert.IsType<SetPriceResult.Added>(result);
+        var price = Assert.Single(_offer.Prices);
+        Assert.Equal(new ProviderId("fake"), Assert.Single(price.ProviderItems).ProviderId);
+        Assert.Equal(Later, _offer.UpdatedAt);
+    }
+
+    [Fact]
+    public void SetPrice_OtherRoutes_ReplacesTheSet()
+    {
+        var id = NewId();
+        _offer.SetPrice(id, Price, null, true, [Route("kept"), Route("removed")], Now);
+
+        var result = _offer.SetPrice(id, Price, null, true, [Route("kept", "new-item"), Route("added")], Later);
+
+        Assert.IsType<SetPriceResult.Changed>(result);
+        var routes = Assert.Single(_offer.Prices).ProviderItems.OrderBy(route => route.ProviderId.Value);
+        Assert.Equal(["added", "kept"], routes.Select(route => route.ProviderId.Value));
+        Assert.Equal(["item", "new-item"], routes.Select(route => route.Item.Value));
+    }
+
+    [Fact]
+    public void SetPrice_SameState_KeepsUpdateTime()
+    {
+        var id = NewId();
+        _offer.SetPrice(id, Price, Germany, true, [Route("fake")], Now);
+
+        var result = _offer.SetPrice(id, Price, Germany, true, [Route("fake")], Later);
+
+        Assert.IsType<SetPriceResult.Unchanged>(result);
+        Assert.Equal(Now, _offer.UpdatedAt);
+        Assert.Equal(Now, Assert.Single(_offer.Prices).UpdatedAt);
+    }
+
+    [Fact]
+    public void SetPrice_SecondActivePriceOfACountry_IsRefused()
+    {
+        _offer.SetPrice(NewId(), Price, Germany, true, [], Now);
+
+        var result = _offer.SetPrice(NewId(), OtherPrice, Germany, true, [], Later);
+
+        Assert.IsType<SetPriceResult.ActivePriceExists>(result);
+        Assert.Single(_offer.Prices);
+    }
+
+    [Fact]
+    public void SetPrice_ReactivationBesideAnActivePrice_IsRefused()
+    {
+        var inactive = NewId();
+        _offer.SetPrice(inactive, Price, null, false, [], Now);
+        _offer.SetPrice(NewId(), OtherPrice, null, true, [], Now);
+
+        var result = _offer.SetPrice(inactive, Price, null, true, [], Later);
+
+        Assert.IsType<SetPriceResult.ActivePriceExists>(result);
+        Assert.False(_offer.Prices.Single(price => price.Id == inactive).Active);
+    }
+
+    [Fact]
+    public void SetPrice_TwoRoutesOfOneProvider_Throws()
+    {
+        var set = () => _offer.SetPrice(NewId(), Price, null, true, [Route("fake"), Route("fake", "other")], Now);
+
+        Assert.Throws<OfferException>(set);
+        Assert.Empty(_offer.Prices);
+    }
+
+    [Fact]
+    public void RemovePrice_ExistingPrice_RemovesIt()
+    {
+        var id = NewId();
+        _offer.SetPrice(id, Price, null, true, [], Now);
+
+        var result = _offer.RemovePrice(id, Later);
+
+        Assert.Equal(id, Assert.IsType<RemovePriceResult.Removed>(result).Price.Id);
+        Assert.Empty(_offer.Prices);
+        Assert.Equal(Later, _offer.UpdatedAt);
+    }
+
+    [Fact]
+    public void RemovePrice_UnknownPrice_IsRefused()
+    {
+        var result = _offer.RemovePrice(NewId(), Later);
+
+        Assert.IsType<RemovePriceResult.Missing>(result);
+        Assert.Equal(Now, _offer.UpdatedAt);
+    }
+
+    [Fact]
+    public void CanBeDeleted_OfferWithAPrice_IsFalse()
+    {
+        _offer.SetPrice(NewId(), Price, null, false, [], Now);
+
+        var allowed = _offer.CanBeDeleted;
+
+        Assert.False(allowed);
+    }
+
+    private static ProviderRoute Route(string provider, string item = "item") =>
+        new(new ProviderId(provider), new ProviderItem(item), true, 1);
 
     [Theory]
     [InlineData(null)]

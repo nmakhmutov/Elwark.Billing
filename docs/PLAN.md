@@ -298,7 +298,7 @@ timeout 600 docker build -t elwark-billing .
 - **Оплата.** Сначала завершается `Checkout`, затем в другой транзакции пишутся `Order`, `outbox` и отметка события. Сбой между ними исправляет повтор.
 - **На разбор.** Устаревшая попытка, вторая оплата, другая сумма или товар, 100 неудачных попыток, нечитаемая запись. Событие остаётся в `provider_events`, в журнале строка `requires review` с `StoredEventId`. Просмотр и повторный запуск — Billing-007.
 - **Только полный возврат** (решение владельца от 2026-12-24). Billing возвращает всю сумму заказа. Если провайдер сообщит о возврате другой суммы, это ошибка: заказ не меняется, событие уходит на разбор.
-- **Возврат.** Возврат раньше оплаты ждёт её, продукт тогда не получает ни `PurchaseCompleted`, ни `PurchaseReversed`. Через 7 дней без оплаты он уходит на разбор. Ручной возврат — команда `RefundOrder` без gRPC, до Billing-007.
+- **Возврат.** Возврат раньше оплаты ждёт её, продукт тогда не получает ни `PurchaseCompleted`, ни `PurchaseReversed`. Через 7 дней без оплаты он уходит на разбор. Ручной возврат — команда `RefundOrder`, по gRPC — `OperationsService.RefundOrder` (Billing-007).
 - **Отклонение.** Ключ отвечает `checkout-declined` до конца окна, ту же сессию ещё можно оплатить.
 - **Доставка.** Порядок внутри заказа строгий, подтверждение — ответ с тем же `event_id`, повторы 1–30 минут без отказа от доставки.
 - **Нужно от Identity.** Клиент `elwark.billing.api`, права `folio.billing-events.receive` и `fit.billing-events.receive` (аудитории `folio-events`, `fit-events`), `billing.checkout` для клиентов продуктов. Сейчас их нет.
@@ -386,7 +386,7 @@ timeout 600 docker build -t elwark-billing .
 
 Зависит: L3, Backoffice-004 (раздел Identity в Backoffice). Страницы раздела — в плане Backoffice; здесь серверная часть.
 
-Файлы: `OperationsService`: предложения и цены (CRUD), провайдеры (включение, приоритет), заказы и события (чтение), ручной возврат. Роли — `billing.admin` (все операции) и `billing.viewer` (чтение) из токена; собственного audit нет. Включение fake через админку невозможно: только конфигурацией. Команды изменения предложений, цен и провайдеров, а также ручной возврат при успехе возвращают `google.protobuf.Empty`.
+Файлы: `OperationsService`: предложения и цены (CRUD), провайдеры (включение, приоритет), заказы и события (чтение), ручной возврат. Роли — `billing.admin` (все операции) и `billing.viewer` (чтение) из токена; собственного audit нет. В Production включить fake через админку невозможно: адаптер там не регистрируется, а включение в конфигурации не даёт сервису стартовать. В Development и Staging провайдера fake с зарегистрированным адаптером админка включает и выключает. Команды изменения предложений, цен и провайдеров, а также ручной возврат при успехе возвращают `google.protobuf.Empty`.
 Тесты:
 - `UpdatePrice_BillingAdmin_ChangesOfferPrice`
 - `UpdatePrice_BillingViewer_ReturnsPermissionDenied`
@@ -396,8 +396,30 @@ timeout 600 docker build -t elwark-billing .
 - `RefundOrder_AlreadyReversedOrder_ReturnsFailedPrecondition`
 - `EnableProvider_FakeInProduction_ReturnsFailedPrecondition`
 
-Команды: `timeout 900 dotnet test tests/Billing.Api.Tests --filter FullyQualifiedName~Operations`.
+Команды: `timeout 900 dotnet test Elwark.Billing.slnx --filter FullyQualifiedName~Operations`.
 Приёмка: Backoffice.Server выполняет все операции по ролям; запись цены не меняет уже созданные checkout.
+
+#### Серверная часть (2026-12-24)
+
+Реализованы все 12 методов `OperationsService` на внутреннем порту с ограничением частоты. Чтение — политика `billing.admin.read`, изменения и возврат — `billing.admin.write`. Миграций и изменений схемы нет. В плане тесты `UpdatePrice_…` и `EnableProvider_…` называются по методам proto: `SetPrice_…` и `SetProvider_…`.
+
+Решения:
+
+- **Конкуренция.** В `SetOffer` и `SetPrice` предусловие — `updated_at`: без него запись создаётся (есть — `AlreadyExists`), с ним изменяется (нет — `NotFound`, другое значение — `Aborted`). Сравнение с точностью хранения. `updated_at` предложения меняется и при изменении его цен.
+- **Цены.** `price_id` задаёт вызывающий. `bindings` — полный набор: Billing добавляет, меняет и удаляет привязки. `sku` цены и `product_id` предложения неизменны. Вторая активная цена той же страны или базовая — `FailedPrecondition`.
+- **Удаление.** `DeletePrice` физически удаляет цену с привязками, checkout и заказы хранят свой снимок. `DeleteOffer` отклоняется, пока у предложения есть цены.
+- **Провайдеры.** Создать или включить провайдера без зарегистрированного адаптера нельзя (`FailedPrecondition`), выключить можно. Так fake не включается в Production. `secret_reference` не возвращается и не меняется. Для провайдера действует последняя запись.
+- **Списки.** Предложения по `sku`, цены по (`sku`, `price_id`), провайдеры по идентификатору, заказы от новых к старым, события заказа по (`received_at`, `id`). Фильтры цен действуют вместе, `provider_id` и `provider_item` — в одной привязке.
+
+- **Порядок блокировок.** `offers`, затем `providers`; advisory lock — только при создании предложения и в `SetProvider`. Команды берут часть общей цепочки Billing-003, по командам — в [LockOrder.md](../src/Billing.Infrastructure/Persistence/LockOrder.md).
+
+Ограничение возврата: если провайдер без идемпотентного возврата не дал определённого ответа, `RefundOrder` дальше отвечает `refund-pending`, и метода, снимающего это состояние, нет. Решить в Billing-003.1.
+
+Остаётся (требует изменения Contracts или других репозиториев):
+
+- список событий без заказа, причина разбора и повторный запуск события;
+- страницы раздела в Backoffice;
+- проверка с настоящим делегированным токеном Identity (аудитория `billing-admin`): Identity его ещё не выдаёт.
 
 <a id="l7-fit-позже"></a>
 <a id="billing-008"></a>

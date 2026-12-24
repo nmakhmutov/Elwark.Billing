@@ -1,4 +1,5 @@
 using Billing.Domain.Checkouts;
+using Billing.Domain.Offers;
 using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -25,12 +26,17 @@ internal static class DbUpdateExceptionExtensions
                     || entry.Entity is ProviderEventRow
                     && model.Matches(typeof(ProviderEventRow), name, nameof(ProviderEventRow.ProviderId),
                         nameof(ProviderEventRow.ProviderEventId))
+                    || entry.Entity is OfferPrice
+                    && model.MatchesKey(typeof(OfferPrice), name)
                     || entry.Entity is Order
                     && model.Matches(typeof(Order), name, nameof(Order.ProviderId), nameof(Order.ProviderOrderId))));
     }
 
     extension(IModel model)
     {
+        private bool MatchesKey(Type entity, string name) =>
+            model.FindEntityType(entity)?.FindPrimaryKey()?.GetName() == name;
+
         private bool Matches(Type entity, string name, params string[] properties)
         {
             var mapped = model.FindEntityType(entity);

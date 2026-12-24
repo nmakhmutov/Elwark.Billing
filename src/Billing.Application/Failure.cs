@@ -28,6 +28,25 @@ public closed record Failure(FailureKind Kind, string Code)
 
     public sealed record ConcurrentUpdate() : Failure(new FailureKind.Conflicting(), "concurrent-update");
 
+    public sealed record OfferExists() : Failure(new FailureKind.Duplicate(), "offer-exists");
+
+    public sealed record PriceExists() : Failure(new FailureKind.Duplicate(), "price-exists");
+
+    public sealed record PriceNotFound() : Failure(new FailureKind.Missing(), "price-not-found");
+
+    public sealed record ProductImmutable() : Failure(new FailureKind.Precondition(), "product-immutable");
+
+    public sealed record SkuImmutable() : Failure(new FailureKind.Precondition(), "sku-immutable");
+
+    public sealed record ActivePriceExists() : Failure(new FailureKind.Precondition(), "active-price-exists");
+
+    public sealed record OfferHasPrices() : Failure(new FailureKind.Precondition(), "offer-has-prices");
+
+    public sealed record UnknownProvider() : Failure(new FailureKind.Precondition(), "unknown-provider");
+
+    public sealed record ProviderAdapterMissing()
+        : Failure(new FailureKind.Precondition(), "provider-adapter-missing");
+
     public sealed record ForeignProduct() : Failure(new FailureKind.Forbidden(), "foreign-product");
 
     public sealed record SkuNotFound() : Failure(new FailureKind.Missing(), "sku-not-found");

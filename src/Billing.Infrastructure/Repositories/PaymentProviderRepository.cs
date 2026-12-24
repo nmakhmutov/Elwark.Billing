@@ -31,6 +31,16 @@ internal sealed class PaymentProviderRepository(BillingDbContext context) : IPay
         return providers.SingleOrDefault();
     }
 
+    public async Task<PaymentProvider?> LoadForUpdateAsync(ProviderId id, CancellationToken cancellationToken)
+    {
+        await context.Database.LockAdvisoryAsync(AdvisoryLockKey.ForProvider(id), cancellationToken);
+        var provider = await context.Set<PaymentProvider>()
+            .ForUpdate()
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+
+        return provider;
+    }
+
     public void Add(PaymentProvider provider) =>
         context.Add(provider);
 }

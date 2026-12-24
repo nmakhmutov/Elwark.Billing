@@ -43,6 +43,78 @@ public sealed class Offer : AggregateRoot
         };
     }
 
+    public bool CanBeDeleted =>
+        _prices.IsEmpty;
+
+    public ReviseOfferResult Revise(ProductId productId, SkuAttributes attributes, bool active, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        if (productId != ProductId)
+            return new ReviseOfferResult.ProductImmutable();
+
+        if (Attributes.Equals(attributes) && Active == active)
+            return new ReviseOfferResult.Unchanged();
+
+        Attributes = attributes;
+        Active = active;
+        UpdatedAt = now.ToStoredPrecision();
+
+        return new ReviseOfferResult.Revised();
+    }
+
+    public SetPriceResult SetPrice(
+        PriceId id,
+        Money price,
+        Country? country,
+        bool active,
+        IReadOnlyList<ProviderRoute> routes,
+        DateTimeOffset now
+    )
+    {
+        if (id.IsEmpty || price.IsEmpty || country is { IsEmpty: true })
+            throw OfferException.PriceRequired();
+
+        if (routes.Any(route => route.ProviderId == default || route.Item.IsEmpty))
+            throw OfferException.ProviderItemRequired();
+
+        if (routes.DistinctBy(route => route.ProviderId).Count() != routes.Count)
+            throw OfferException.ProviderRepeated();
+
+        if (active && _prices.Any(other => other.Id != id && other.Active && other.Country == country))
+            return new SetPriceResult.ActivePriceExists();
+
+        var changedAt = now.ToStoredPrecision();
+        var current = _prices.SingleOrDefault(existing => existing.Id == id);
+        if (current is null)
+        {
+            var added = OfferPrice.Create(id, Sku, price, country, changedAt);
+            added.Apply(price, country, active, routes, changedAt);
+            _prices.Add(added);
+            UpdatedAt = changedAt;
+
+            return new SetPriceResult.Added();
+        }
+
+        if (!current.Apply(price, country, active, routes, changedAt))
+            return new SetPriceResult.Unchanged();
+
+        UpdatedAt = changedAt;
+
+        return new SetPriceResult.Changed();
+    }
+
+    public RemovePriceResult RemovePrice(PriceId id, DateTimeOffset now)
+    {
+        var current = _prices.SingleOrDefault(price => price.Id == id);
+        if (current is null)
+            return new RemovePriceResult.Missing();
+
+        _prices.Remove(current);
+        UpdatedAt = now.ToStoredPrecision();
+
+        return RemovePriceResult.Removed.Create(current);
+    }
+
     public AddPriceResult AddPrice(PriceId id, Money price, Country? country, DateTimeOffset now)
     {
         if (id.IsEmpty || price.IsEmpty || country is { IsEmpty: true })

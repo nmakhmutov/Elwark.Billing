@@ -12,5 +12,7 @@ public interface IPaymentProviderRepository
 
     Task<PaymentProvider?> LoadForRegistrationAsync(ProviderId id, CancellationToken cancellationToken);
 
+    Task<PaymentProvider?> LoadForUpdateAsync(ProviderId id, CancellationToken cancellationToken);
+
     void Add(PaymentProvider provider);
 }

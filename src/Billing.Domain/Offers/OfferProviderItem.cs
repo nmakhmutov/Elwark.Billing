@@ -16,13 +16,25 @@ public sealed class OfferProviderItem
 
     public int Priority { get; private set; }
 
-    internal static OfferProviderItem Create(PriceId priceId, ProviderId providerId, ProviderItem item, int priority) =>
+    internal static OfferProviderItem Create(PriceId priceId, ProviderRoute route) =>
         new()
         {
             PriceId = priceId,
-            ProviderId = providerId,
-            Item = item,
-            Active = true,
-            Priority = priority
+            ProviderId = route.ProviderId,
+            Item = route.Item,
+            Active = route.Active,
+            Priority = route.Priority
         };
+
+    internal bool Apply(ProviderRoute route)
+    {
+        if (Item == route.Item && Active == route.Active && Priority == route.Priority)
+            return false;
+
+        Item = route.Item;
+        Active = route.Active;
+        Priority = route.Priority;
+
+        return true;
+    }
 }

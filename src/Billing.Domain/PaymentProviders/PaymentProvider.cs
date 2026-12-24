@@ -33,11 +33,7 @@ public sealed class PaymentProvider : AggregateRoot
         if (id == default)
             throw PaymentProviderException.IdRequired();
 
-        var accepted = currencies
-            .Distinct()
-            .ToImmutableArray();
-        if (accepted.IsEmpty || accepted.Any(currency => currency.IsEmpty))
-            throw PaymentProviderException.CurrenciesRequired();
+        var accepted = Accepted(currencies);
 
         return new PaymentProvider
         {
@@ -49,6 +45,18 @@ public sealed class PaymentProvider : AggregateRoot
         };
     }
 
+    public void Configure(bool enabled, int priority, IEnumerable<Currency> currencies, DateTimeOffset now)
+    {
+        var accepted = Accepted(currencies);
+        if (Enabled == enabled && Priority == priority && Currencies.SequenceEqual(accepted))
+            return;
+
+        Enabled = enabled;
+        Priority = priority;
+        Currencies = accepted;
+        UpdatedAt = now.ToStoredPrecision();
+    }
+
     public bool Accepts(Currency currency) =>
         Currencies.Contains(currency);
 
@@ -57,6 +65,17 @@ public sealed class PaymentProvider : AggregateRoot
 
     public void Disable(DateTimeOffset now) =>
         SetEnabled(false, now);
+
+    private static ImmutableArray<Currency> Accepted(IEnumerable<Currency> currencies)
+    {
+        var accepted = currencies
+            .Distinct()
+            .ToImmutableArray();
+        if (accepted.IsEmpty || accepted.Any(currency => currency.IsEmpty))
+            throw PaymentProviderException.CurrenciesRequired();
+
+        return accepted;
+    }
 
     private void SetEnabled(bool enabled, DateTimeOffset now)
     {
