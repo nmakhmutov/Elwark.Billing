@@ -144,7 +144,7 @@ Billing обязателен для первого выпуска. Порядо�
 ## Правила обработки платежей
 
 - Смена адаптера за `IPaymentProvider` сохраняет статусы и смысл событий. Продукт открывает URL из `CreateCheckout`,
-  права меняет только по событию. Для M09B нужны L1–L6. L2b и L7 принимаются отдельно.
+  права меняет только по событию. Для M09B осталось принять [L5](#billing-006). L2b и L7 принимаются отдельно.
 - `elwark.billing.worker` использует `billing-maintenance` и `billing.maintenance`. Для `billing.checkout` отдельный
   запрос с аудиторией `billing` доступен только `elwark.folio.api`. Проверять продукт из `Billing:Products`,
   разрешённый `return_url`, принадлежность предложений и сессий. Проверить выдачу токенов на развёрнутой Identity.
@@ -227,71 +227,13 @@ Billing обязателен для первого выпуска. Порядо�
 Команды: `timeout 900 dotnet test tests/Billing.Integration.Tests --filter FullyQualifiedName~Receipt`.
 Приёмка: Identity получает список и карточку чека; чужие чеки недоступны.
 
-<a id="l6-backoffice"></a>
-<a id="billing-007"></a>
-
-### Billing-007. Backoffice (L6)
-
-Для [раздела Backoffice](../../Elwark.Backoffice/docs/superpowers/plans/2026-11-29-unified-backoffice-migration.md#billing-007)
-доступна [локальная проверка событий заказа и разбора](../../Elwark.Backoffice/docs/local-checks.md#события-billing)
-с тестовым входом. Правила делегирования и аудита общие с [каталогом](../README.md#каталог-в-backoffice).
-После закрепления Contracts для совместной приёмки L6 запустить настоящий
-Billing с `FakeProvider`. Проверить все 17 методов `OperationsService` с настоящими делегированными токенами Identity для `billing-admin`,
-включая [проверку разбора возвратов](../../Elwark.Backoffice/docs/local-checks.md#сверка-возвратов-billing).
-Обмен разрешён только `elwark.backoffice.web`. Чтение требует `billing.admin.read` (viewer или admin), изменения
-и возвраты — `billing.admin.write` (admin). Billing сам проверяет `elwark:user_verified_at` в секундах Unix,
-не из будущего и не старше двух минут. Перед записью перепроверить сессию, UV и область доступа.
-Успех изменения предложения, цены, провайдера и возврата — `google.protobuf.Empty`.
-
-Тесты:
-- `SetPrice_BillingAdmin_ChangesOfferPrice`
-- `SetPrice_BillingViewer_ReturnsPermissionDenied`
-- `ListOrders_BillingViewer_ReturnsOrders`
-- `RefundOrder_BillingAdmin_ProducesPurchaseReversed`
-- `RefundOrder_BillingViewer_ReturnsPermissionDenied`
-- `RefundOrder_AlreadyReversedOrder_ReturnsFailedPrecondition`
-- `SetProvider_FakeInProduction_ReturnsFailedPrecondition`
-
-Команды: `timeout 900 dotnet test Elwark.Billing.slnx --filter FullyQualifiedName~Operations`.
-Приёмка: Backoffice.Server выполняет все операции по ролям; запись цены не меняет уже созданные checkout.
-
-- **Конкуренция.** В `SetOffer` и `SetPrice` без `updated_at` запись создаётся (есть — `AlreadyExists`), с ним изменяется (нет — `NotFound`, другое значение — `Aborted`). Сравнение с точностью хранения. При изменении цены или привязок растёт и версия предложения. Новая версия как минимум на микросекунду больше предыдущей даже при откате часов. Повтор без изменений сохраняет версию.
-- **Цены.** `price_id` задаёт вызывающий. `bindings` — полный набор: Billing добавляет, меняет и удаляет привязки. `sku` цены и `product_id` предложения неизменны. Вторая активная цена той же страны или базовая — `FailedPrecondition`.
-- **Удаление.** `DeletePrice` физически удаляет цену с привязками, checkout и заказы хранят свой снимок. `DeleteOffer` отклоняется, пока у предложения есть цены.
-- **Провайдеры.** Создать или включить провайдера без зарегистрированного адаптера нельзя (`FailedPrecondition`), выключить можно. Так fake не включается в Production. `secret_reference` не возвращается и не меняется. До [Billing-012](#billing-012) действует последняя запись.
-- **Списки.** Предложения по `sku`, цены по (`sku`, `price_id`), провайдеры по идентификатору, заказы от новых к старым, события заказа по (`received_at`, `id`). Фильтры цен действуют вместе, `provider_id` и `provider_item` — в одной привязке.
-
-- **Порядок блокировок.** Для каталога сначала `offers`, затем `providers`. При создании предложения и в `SetProvider` нужна также advisory lock. Порядок для каждой команды указан в [LockOrder.md](../src/Billing.Infrastructure/Persistence/LockOrder.md).
-
-Пока исход неизвестен, `RefundOrder` отвечает `refund-pending`. Для проверки статуса используется
-[сверка](../README.md#сверка-возвратов). Для [разбора](../README.md#разбор-возврата-в-backoffice)
-проверить чтение до порога 24 часа, устаревшую версию и отказ при неверном идентификаторе подтверждения.
-
-Перед совместной приёмкой владелец отдельно выпускает [Contracts](../../Elwark.Contracts/README.md#billing)
-с `RefundOrderRequest.reason` и [разбором возвратов](../../Elwark.Contracts/README.md#разбор-возвратов),
-затем [закрепляет тег](../../Elwark.Contracts/README.md#update-a-consumer) в Billing и Backoffice.
-В `v1.0.16` этих изменений нет. Для разработки владелец 2026-12-27 и 2026-12-28 разрешил
-изменить локальные схемы обоих подмодулей без изменения Git-пинов. При переходе на тег
-сверить пути генерации C# в Billing с `proto/billing`, `proto/common` и `proto/identity`.
-
-#### Разбор отложенных событий
-
-`ListReviewEvents` требует `billing.admin.read`, `RetryReviewEvent` — `billing.admin.write`.
-
-- **Список.** Только события в статусе разбора, от новых к старым по идентификатору, с keyset-токеном как у заказов. Фильтр по причине необязателен; `UNSPECIFIED` или неизвестное значение — `InvalidArgument`. `updated_at` — `processed_at` (когда событие отложено), `received_at` — время приёма. `order_id` — заказ с теми же `provider_id` и `provider_order_id`, если он есть.
-- **Индекс.** У списка нет индекса по статусу разбора, он просматривает `provider_events`. Индекс добавить миграцией до настоящих продаж (Billing-003.1).
-- **Нечитаемые строки.** Строка с причиной `Unreadable` или со значениями, не проходящими проверку value objects, не ломает список: поля, которые прочитать нельзя, отсутствуют (включая время вне диапазона .NET), неизвестные вид и причина — `UNSPECIFIED`. Поэтому список читает столбцы без конвертеров (запрос в `RawSql`).
-- **Повтор.** Только возвращает событие в очередь: `Pending`, причина и `processed_at` пусты, `attempts` 0, `next_attempt_at` сейчас, lease нет. Обрабатывает Worker (`ProcessProviderEvents`) по обычным правилам, событие может снова уйти на разбор.
-- **Отказы.** При отсутствии или неверном значении `event_id` или `updated_at` Billing возвращает `InvalidArgument`, при отсутствии события — `NotFound`. Статус вне разбора, причина `Unreadable`, нечитаемый `processed_at` или конфликт с идентификатором подтверждённого отказа дают `FailedPrecondition`. Другая версия `updated_at` с точностью хранения даёт `Aborted`. Изменение выполняется одним условным `UPDATE` по ID, статусу и прежнему `processed_at`. Из двух одновременных повторов успешен один. В журнале — `Information` только с идентификатором события.
-- **Возврат без оплаты.** Возврат с причиной `PaymentNotReceived`, повторённый без своей оплаты, ждёт её и, будучи старше предела, на следующем запуске снова уходит на разбор. Это принято.
-
 <a id="billing-012"></a>
 
 ### Billing-012. Защита настроек провайдера от перезаписи
 
 [Очередь](../../Elwark.Folio/docs/tasks/ROADMAP.md#billing-012) · [Форма и приёмка Backoffice](../../Elwark.Backoffice/docs/implementation/backoffice-design.md#billing-provider-edit)
 
-После Billing-007 и выпуска Folio согласованно изменить действующий v1 для Billing и Backoffice. Приёмка L6 сохраняет свой исходный объём.
+После выпуска Folio согласованно изменить действующий v1 для Billing и Backoffice.
 
 - [ ] В [Provider](../../Elwark.Contracts/proto/billing/admin/v1/operations_service.proto) добавить поле `google.protobuf.Timestamp updated_at = 5`. Вернуть сохранённый [PaymentProvider.UpdatedAt](../src/Billing.Domain/PaymentProviders/PaymentProvider.cs) из ListProviders. Передать его через BFF как строку `updatedAt` в UTC с точностью до микросекунды. Для сборок использовать один выпущенный и закреплённый владельцем тег Contracts.
 - [ ] В [SetProvider](../src/Billing.Application/Providers/SetProvider/SetProviderCommand.cs) после получения [блокировок](../src/Billing.Infrastructure/Persistence/LockOrder.md) и проверки допуска сверить версию до изменения. Без метки разрешать только создание, при занятом ID вернуть `AlreadyExists`. С меткой разрешать только изменение существующей записи. При отсутствии вернуть `NotFound`, при несовпадении — `Aborted`. В BFF отобразить эти отказы соответственно в 409, 404 и 409. Невалидную метку отклонять до записи.
