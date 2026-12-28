@@ -54,7 +54,7 @@ Billing обязателен для первого выпуска. Порядо�
 |---|---|---|---|
 | `proto/billing/v1/checkout_service.proto` | `elwark.billing.v1.CheckoutService`: `ListOffers`, `CreateCheckout`, `GetCheckout`, позже `CancelSubscription` | Billing | Folio, Fit |
 | `proto/billing/v1/receipts_service.proto` | `elwark.billing.v1.ReceiptsService`: `ListReceipts`, `GetReceipt` | Billing | Identity |
-| `proto/elwark/identity/events/v1/account_events_receiver_service.proto` | `elwark.identity.events.v1.AccountEventsReceiverService.DeliverAccountEvent`, только `deleted` | Billing.Api | Identity.Api |
+| `proto/identity/events/v1/account_events_receiver_service.proto` | `elwark.identity.events.v1.AccountEventsReceiverService.DeliverAccountEvent`, только `deleted` | Billing.Api | Identity.Api |
 | `proto/billing/events/v1/billing_events_service.proto` | `elwark.billing.events.v1.BillingEventsService`: `HandleBillingEvent` (`PurchaseCompleted`, `PurchaseReversed`) | каждый продукт | Billing |
 | `proto/billing/maintenance/v1/billing_maintenance_service.proto` | `elwark.billing.maintenance.v1.BillingMaintenanceService`: `DeliverBillingEvents`, `ProcessProviderEvents`, `ClearExpiredCheckoutUrls` | Billing.Api | Billing.Worker |
 | `proto/billing/admin/v1/operations_service.proto` | `elwark.billing.admin.v1.OperationsService`: предложения, цены, провайдеры, заказы, ручной возврат и [разбор возвратов](../../Elwark.Contracts/README.md#разбор-возвратов) | Billing | Backoffice |

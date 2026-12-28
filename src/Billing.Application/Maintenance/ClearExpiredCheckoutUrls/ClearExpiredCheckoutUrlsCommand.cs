@@ -4,23 +4,26 @@ using Billing.Application.Providers;
 using Billing.Domain;
 using Billing.Domain.Extensions;
 using Mediator;
+using Microsoft.Extensions.Logging;
 
 namespace Billing.Application.Maintenance.ClearExpiredCheckoutUrls;
 
 public sealed record ClearExpiredCheckoutUrlsCommand : ICommand<Result<long>>;
 
-internal sealed class ClearExpiredCheckoutUrlsCommandHandler(
+internal sealed partial class ClearExpiredCheckoutUrlsCommandHandler(
     IExpiredCheckoutUrlRepository repository,
     IAccountSettlementRepository settlements,
     IEnumerable<ICheckoutClosure> closures,
     IUnitOfWork unitOfWork,
-    TimeProvider clock
+    TimeProvider clock,
+    ILogger<ClearExpiredCheckoutUrlsCommandHandler> logger
 ) : ICommandHandler<ClearExpiredCheckoutUrlsCommand, Result<long>>
 {
     internal static readonly TimeSpan ReceiptRetention = TimeSpan.FromDays(30);
     internal static readonly TimeSpan SettlementLease = TimeSpan.FromMinutes(2);
     internal static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(90);
     internal static readonly TimeSpan ProviderTimeout = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(5);
     internal const int BatchSize = 500;
     internal const int MaximumBatches = 200;
 
@@ -31,6 +34,12 @@ internal sealed class ClearExpiredCheckoutUrlsCommandHandler(
     {
         var now = clock.UtcNow;
         var deadline = now + RunBudget;
+        var urlDeadline = now + RunBudget / 3;
+        var receiptDeadline = now + RunBudget * 2 / 3;
+        var cutoff = now - ReceiptRetention;
+        var overdue = await settlements.HasOverdueReceiptsAsync(cutoff - CleanupInterval, cancellationToken);
+        if (overdue)
+            LogReceiptCleanupOverdue();
         var total = 0L;
         var batches = 0;
         int? cleared;
@@ -50,10 +59,9 @@ internal sealed class ClearExpiredCheckoutUrlsCommandHandler(
 
             total += cleared.Value;
             batches++;
-        } while (cleared == BatchSize && batches < MaximumBatches && clock.UtcNow < deadline);
+        } while (cleared == BatchSize && batches < MaximumBatches && clock.UtcNow < urlDeadline);
 
-        var cutoff = now - ReceiptRetention;
-        for (var batch = 0; batch < MaximumBatches && clock.UtcNow < deadline; batch++)
+        for (var batch = 0; batch < MaximumBatches && (batch == 0 || clock.UtcNow < receiptDeadline); batch++)
         {
             var purged = await unitOfWork.ExecuteAsync(
                 token => settlements.PurgeReceiptsAsync(cutoff, BatchSize, token),
@@ -110,6 +118,9 @@ internal sealed class ClearExpiredCheckoutUrlsCommandHandler(
 
         return new Success<long>(total);
     }
+
+    [LoggerMessage(LogLevel.Warning, "Account event receipt cleanup is overdue.")]
+    private partial void LogReceiptCleanupOverdue();
 
     private async Task<ProviderOrderId?> ConfirmAsync(
         ICheckoutClosure closure,

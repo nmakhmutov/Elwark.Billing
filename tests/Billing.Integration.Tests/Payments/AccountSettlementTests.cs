@@ -30,6 +30,64 @@ public sealed class AccountSettlementTests(PostgresFixture postgres) : Operation
     private static readonly AccountId Other = new(Account + 1);
 
     [Fact]
+    public async Task Clear_ReceiptBoundariesAndMultipleBatches_RemovesOnlyExpiredReceipts()
+    {
+        const int expiredCount = 501;
+        var cutoff = Clock.UtcNow - Retention;
+        var newer = EventId.New();
+        await using (var scope = Host.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            for (var index = 0; index < expiredCount; index++)
+            {
+                var received = index == 0 ? cutoff : cutoff.AddTicks(-10);
+                db.Add(AccountDeletionReceipt.Create(EventId.New(), Buyer, received, received));
+            }
+            db.Add(AccountDeletionReceipt.Create(newer, Other, cutoff.AddTicks(10), cutoff.AddTicks(10)));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await ClearAsync();
+        await ClearAsync();
+
+        await using var verify = Host.CreateScope();
+        var remaining = await verify.ServiceProvider.GetRequiredService<BillingDbContext>()
+            .Set<AccountDeletionReceipt>()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(newer, remaining.EventId);
+    }
+
+    [Fact]
+    public async Task Clear_LockedAndConcurrentlyInsertedReceipts_RemovesThemOnRetry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var received = Clock.UtcNow - Retention;
+        var lockedId = EventId.New();
+        await using (var seed = Host.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<BillingDbContext>();
+            db.Add(AccountDeletionReceipt.Create(lockedId, Buyer, received, received));
+            await db.SaveChangesAsync(ct);
+        }
+        await using var owner = Host.CreateScope();
+        var context = owner.ServiceProvider.GetRequiredService<BillingDbContext>();
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        await context.Set<AccountDeletionReceipt>()
+            .Where(row => row.EventId == lockedId)
+            .ForUpdate()
+            .SingleAsync(ct);
+        context.Add(AccountDeletionReceipt.Create(EventId.New(), Other, received, received));
+        await context.SaveChangesAsync(ct);
+
+        await ClearAsync();
+        await transaction.CommitAsync(ct);
+        Assert.Equal(2, await CountAsync<AccountDeletionReceipt>());
+        await ClearAsync();
+
+        Assert.Equal(0, await CountAsync<AccountDeletionReceipt>());
+    }
+
+    [Fact]
     public async Task Clear_FakeCheckoutClosedBeforePayment_RemovesCheckoutAndRefusesLatePayment()
     {
         var checkout = await OpenAsync();

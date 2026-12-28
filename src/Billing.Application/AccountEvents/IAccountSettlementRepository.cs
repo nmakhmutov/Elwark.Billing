@@ -5,6 +5,8 @@ namespace Billing.Application.AccountEvents;
 
 public interface IAccountSettlementRepository
 {
+    Task<bool> HasOverdueReceiptsAsync(DateTimeOffset cutoff, CancellationToken cancellationToken);
+
     Task<int> PurgeReceiptsAsync(DateTimeOffset cutoff, int limit, CancellationToken cancellationToken);
 
     Task<AccountSettlement?> ClaimAsync(EventLease lease, CancellationToken cancellationToken);

@@ -15,6 +15,9 @@ internal sealed class AccountSettlementRepository(BillingDbContext context, Time
 {
     private const int CheckoutBatchSize = 8;
 
+    public Task<bool> HasOverdueReceiptsAsync(DateTimeOffset cutoff, CancellationToken cancellationToken) =>
+        context.Set<AccountDeletionReceipt>().AnyAsync(row => row.ReceivedAt <= cutoff, cancellationToken);
+
     public async Task<int> PurgeReceiptsAsync(DateTimeOffset cutoff, int limit, CancellationToken cancellationToken)
     {
         var ids = await context.Set<AccountDeletionReceipt>()

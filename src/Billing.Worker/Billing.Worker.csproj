@@ -12,7 +12,7 @@
     <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
   <ItemGroup Label="Protobuf">
-    <Protobuf Include="../../contracts/proto/elwark/billing/maintenance/v1/billing_maintenance_service.proto"
+    <Protobuf Include="../../contracts/proto/billing/maintenance/v1/billing_maintenance_service.proto"
               ProtoRoot="../../contracts/proto"
               GrpcServices="Client" />
   </ItemGroup>

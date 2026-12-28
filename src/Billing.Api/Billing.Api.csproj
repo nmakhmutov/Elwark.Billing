@@ -14,25 +14,25 @@
     <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
   <ItemGroup Label="Protobuf">
-    <Protobuf Include="../../contracts/proto/elwark/identity/events/v1/account_events_receiver_service.proto"
+    <Protobuf Include="../../contracts/proto/identity/events/v1/account_events_receiver_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
-    <Protobuf Include="../../contracts/proto/elwark/common/v1/types.proto"
+    <Protobuf Include="../../contracts/proto/common/v1/types.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="None" />
-    <Protobuf Include="../../contracts/proto/elwark/billing/v1/checkout_service.proto"
+    <Protobuf Include="../../contracts/proto/billing/v1/checkout_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
-    <Protobuf Include="../../contracts/proto/elwark/billing/v1/receipts_service.proto"
+    <Protobuf Include="../../contracts/proto/billing/v1/receipts_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
-    <Protobuf Include="../../contracts/proto/elwark/billing/admin/v1/operations_service.proto"
+    <Protobuf Include="../../contracts/proto/billing/admin/v1/operations_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
-    <Protobuf Include="../../contracts/proto/elwark/billing/events/v1/billing_events_service.proto"
+    <Protobuf Include="../../contracts/proto/billing/events/v1/billing_events_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
-    <Protobuf Include="../../contracts/proto/elwark/billing/maintenance/v1/billing_maintenance_service.proto"
+    <Protobuf Include="../../contracts/proto/billing/maintenance/v1/billing_maintenance_service.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="Both" />
   </ItemGroup>
