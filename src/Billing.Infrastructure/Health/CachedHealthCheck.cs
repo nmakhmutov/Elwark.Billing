@@ -12,8 +12,6 @@ public sealed class CachedHealthCheck(
     IOptions<HealthOptions> options
 ) : IHealthCheck
 {
-    public const string TimeoutKey = "timeout";
-
     private readonly HybridCacheEntryOptions _entryOptions = new()
     {
         Expiration = options.Value.CacheDuration,
@@ -35,26 +33,21 @@ public sealed class CachedHealthCheck(
             .AsTask()
             .WaitAsync(cancellationToken);
 
-        if (result.Healthy)
-            return HealthCheckResult.Healthy();
-
-        return result.TimedOut
-            ? HealthCheckResult.Unhealthy(data: new Dictionary<string, object> { [TimeoutKey] = true })
-            : HealthCheckResult.Unhealthy();
+        return result ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
     }
 
-    private async ValueTask<HealthProbeResult> ProbeAsync(HealthCheckContext context)
+    private async ValueTask<bool> ProbeAsync(HealthCheckContext context)
     {
         using var timeout = new CancellationTokenSource(options.Value.Timeout, clock);
         try
         {
             var result = await inner.CheckHealthAsync(context, timeout.Token).WaitAsync(timeout.Token);
 
-            return new HealthProbeResult(result.Status == HealthStatus.Healthy, false);
+            return result.Status == HealthStatus.Healthy;
         }
         catch (Exception)
         {
-            return new HealthProbeResult(false, timeout.IsCancellationRequested);
+            return false;
         }
     }
 }

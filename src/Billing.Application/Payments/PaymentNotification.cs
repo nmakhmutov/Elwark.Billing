@@ -46,7 +46,8 @@ public closed record PaymentNotification(ProviderEventId EventId, ProviderOrderI
         ProviderOrderId OrderId,
         Money Amount,
         CheckoutId? CheckoutId,
-        ReversalReason Reason
+        ReversalReason Reason,
+        int? RefundSequence
     ) : PaymentNotification(EventId, OrderId, Amount)
     {
         public static Reversed Create(
@@ -54,8 +55,9 @@ public closed record PaymentNotification(ProviderEventId EventId, ProviderOrderI
             ProviderOrderId orderId,
             Money amount,
             CheckoutId? checkoutId,
-            ReversalReason reason
+            ReversalReason reason,
+            int? refundSequence = null
         ) =>
-            new(eventId, orderId, amount, checkoutId, reason);
+            new(eventId, orderId, amount, checkoutId, reason, refundSequence);
     }
 }

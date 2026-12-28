@@ -112,6 +112,18 @@ public sealed class OfferWriteOperationsTests(PostgresFixture postgres) : Operat
     }
 
     [Fact]
+    public async Task SetOffer_ProductIdOverLengthLimit_ReturnsInvalidArgument()
+    {
+        var request = NewOffer(active: true);
+        request.Offer.ProductId = new ProductId { Value = new string('x', 129) };
+
+        var error = await RejectedAsync(request);
+
+        Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
+        Assert.Equal("product_id", Assert.Single(DetailOf(error).Violations).Field);
+    }
+
+    [Fact]
     public async Task DeleteOffer_OfferWithPrices_ReturnsFailedPrecondition()
     {
         var request = new DeleteOfferRequest { Sku = WireSku() };

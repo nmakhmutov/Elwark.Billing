@@ -1,6 +1,7 @@
 using Billing.Application.Payments;
 using Billing.Domain;
 using Billing.Domain.Extensions;
+using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,114 @@ internal sealed class ProviderEventRepository(BillingDbContext context) : IProvi
     ) =>
         context.Set<ProviderEventRow>()
             .AnyAsync(row => row.ProviderId == provider && row.ProviderEventId == eventId, cancellationToken);
+
+    public Task<int?> FindRefundSequenceAsync(EventId id, CancellationToken cancellationToken) =>
+        context.Set<ProviderEventRow>()
+            .Where(row => row.Id == id)
+            .Select(row => row.RefundSequence)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task LockEventAsync(ProviderId provider, ProviderEventId id, CancellationToken cancellationToken) =>
+        await context.Database.LockAdvisoryAsync(AdvisoryLockKey.ForProviderEvent(provider, id), cancellationToken);
+
+    public async Task<RefundEventStage> StageRefundAsync(
+        ProviderId provider,
+        PaymentNotification.Reversed reversal,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        await LockEventAsync(provider, reversal.EventId, cancellationToken);
+        var existing = await context.Set<ProviderEventRow>()
+            .SingleOrDefaultAsync(row => row.ProviderId == provider && row.ProviderEventId == reversal.EventId,
+                cancellationToken);
+        if (existing is null)
+        {
+            Add(EventId.New(), provider, reversal, now);
+
+            return RefundEventStage.Queued;
+        }
+
+        var matches = existing.Kind == ProviderEventKind.Refunded && existing.ProviderOrderId == reversal.OrderId
+            && existing.AmountMinor == reversal.Amount.MinorUnits && existing.Currency == reversal.Amount.Currency
+            && (existing.CheckoutId == null || existing.CheckoutId == reversal.CheckoutId)
+            && (existing.RefundSequence == null || existing.RefundSequence == reversal.RefundSequence)
+            && existing.Status is ProviderEventStatus.Pending or ProviderEventStatus.Held or ProviderEventStatus.Processed;
+        if (matches && reversal.RefundSequence is { } sequence)
+            existing.LinkRefund(sequence);
+
+        return !matches ? RefundEventStage.Conflict
+            : existing.Status == ProviderEventStatus.Processed ? RefundEventStage.Processed : RefundEventStage.Queued;
+    }
+
+    public Task<bool> HasUnsettledReversalAsync(ProviderId provider, ProviderOrderId payment, CheckoutId checkout, CancellationToken cancellationToken) =>
+        context.Set<ProviderEventRow>()
+            .AnyAsync(row => row.ProviderId == provider && (row.ProviderOrderId == payment || row.CheckoutId == checkout)
+                && (row.Kind == ProviderEventKind.Refunded || row.Kind == ProviderEventKind.ChargedBack)
+                && row.Status != ProviderEventStatus.Processed, cancellationToken);
+
+    public Task<bool> IsRejectionAsync(ProviderId provider, ProviderEventId id, CancellationToken cancellationToken) =>
+        RejectedProofs().AnyAsync(item => item.Provider == provider && item.ConfirmationId == id, cancellationToken);
+
+    public Task<bool> ConflictsWithRejectionAsync(EventId id, CancellationToken cancellationToken)
+    {
+        var rejections = RejectedProofs();
+
+        return context.Set<ProviderEventRow>()
+            .Where(row => row.Id == id)
+            .AnyAsync(row => rejections.Any(item => item.Provider == row.ProviderId
+                && item.ConfirmationId == row.ProviderEventId), cancellationToken);
+    }
+
+    private IQueryable<RejectedProof> RejectedProofs() =>
+        context.Set<Order>()
+            .SelectMany(
+                order => order.ManualRefundAttempts,
+                (order, attempt) => new { order.ProviderId, Attempt = attempt }
+            )
+            .Where(row => row.Attempt.Outcome == ManualRefundOutcome.Rejected && row.Attempt.ConfirmationId != null)
+            .Select(row => new RejectedProof
+            {
+                Provider = row.ProviderId,
+                ConfirmationId = row.Attempt.ConfirmationId!.Value
+            });
+
+    private sealed record RejectedProof
+    {
+        public required ProviderId Provider { get; init; }
+
+        public required ProviderEventId ConfirmationId { get; init; }
+    }
+
+    public void AddConflict(EventId id, ProviderId provider, PaymentNotification notification, DateTimeOffset now) =>
+        context.Add(ProviderEventRow.Conflict(id, provider, notification, now));
+
+    public Task<bool> IsConfirmationInUseAsync(
+        ProviderId provider,
+        ProviderEventId confirmationId,
+        OrderId order,
+        int sequence,
+        CancellationToken cancellationToken
+    ) =>
+        context.Set<Order>()
+            .Where(item => item.ProviderId == provider)
+            .SelectMany(item => item.ManualRefundAttempts)
+            .AnyAsync(item => item.ConfirmationId == confirmationId
+                && (item.OrderId != order || item.Sequence != sequence), cancellationToken);
+
+    public Task<bool> HasOtherReversalAsync(
+        ProviderId provider,
+        ProviderOrderId payment,
+        CheckoutId checkout,
+        ProviderEventId except,
+        CancellationToken cancellationToken
+    ) =>
+        context.Set<ProviderEventRow>()
+            .AnyAsync(row => row.ProviderId == provider
+                && row.ProviderEventId != except
+                && (row.ProviderOrderId == payment || row.CheckoutId == checkout)
+                && (row.Kind == ProviderEventKind.Refunded || row.Kind == ProviderEventKind.ChargedBack),
+                cancellationToken);
 
     public void Add(EventId id, ProviderId provider, PaymentNotification notification, DateTimeOffset now) =>
         context.Add(ProviderEventRow.From(id, provider, notification, now));
@@ -87,7 +196,17 @@ internal sealed class ProviderEventRepository(BillingDbContext context) : IProvi
             );
 
     public Task<ProviderEventState?> FindStateAsync(EventId id, CancellationToken cancellationToken) =>
-        context.Set<ProviderEventRow>()
+        ReadStateAsync(context.Set<ProviderEventRow>(), id, cancellationToken);
+
+    public Task<ProviderEventState?> LockStateAsync(EventId id, CancellationToken cancellationToken) =>
+        ReadStateAsync(context.Set<ProviderEventRow>().ForUpdate(), id, cancellationToken);
+
+    private static Task<ProviderEventState?> ReadStateAsync(
+        IQueryable<ProviderEventRow> rows,
+        EventId id,
+        CancellationToken cancellationToken
+    ) =>
+        rows
             .Where(row => row.Id == id)
             .Select(row => new ProviderEventState(
                 row.Status,

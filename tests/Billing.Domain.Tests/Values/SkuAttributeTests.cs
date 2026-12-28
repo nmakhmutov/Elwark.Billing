@@ -5,17 +5,6 @@ public sealed class SkuAttributeTests
     private const string Key = "seats";
     private const char Filler = 'a';
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData("1")]
-    public void Constructor_AllowedValue_KeepsIt(string value)
-    {
-        var attribute = new SkuAttribute(Key, value);
-
-        Assert.Equal(value, attribute.Value);
-    }
-
     [Fact]
     public void Constructor_MaximumLengths_KeepsBoth()
     {

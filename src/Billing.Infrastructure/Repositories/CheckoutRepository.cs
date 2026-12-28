@@ -2,12 +2,34 @@ using Billing.Application.Checkouts;
 using Billing.Domain;
 using Billing.Domain.Checkouts;
 using Billing.Infrastructure.Persistence;
+using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Infrastructure.Repositories;
 
 internal sealed class CheckoutRepository(BillingDbContext context) : ICheckoutRepository
 {
+    public Task<AccountId?> FindOwnerAsync(CheckoutId id, CancellationToken cancellationToken) =>
+        context.Set<Checkout>()
+            .Where(checkout => checkout.Id == id)
+            .Select(checkout => (AccountId?)checkout.AccountId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<bool> LockActiveAccountAsync(AccountId accountId, CancellationToken cancellationToken)
+    {
+        await context.Database.LockAdvisoryAsync(AdvisoryLockKey.ForAccount(accountId), cancellationToken);
+        var deleting = await context.Set<AccountDeletionJob>()
+            .AnyAsync(row => row.AccountId == accountId, cancellationToken);
+        if (deleting)
+            return false;
+
+        var fingerprint = AccountDeletionReceipt.Fingerprint(accountId);
+        var deleted = await context.Set<AccountDeletionReceipt>()
+            .AnyAsync(row => row.AccountFingerprint == fingerprint, cancellationToken);
+
+        return !deleted;
+    }
+
     public async Task<Checkout?> LoadCurrentAsync(
         ProductId productId,
         AccountId accountId,

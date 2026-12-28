@@ -1,7 +1,6 @@
 using Billing.Application.Orders;
 using Billing.Domain;
 using Billing.Domain.Extensions;
-using Billing.Domain.PaymentProviders;
 using Mediator;
 
 namespace Billing.Application.Checkouts.GetFakeCheckout;
@@ -16,12 +15,16 @@ internal sealed class GetFakeCheckoutQueryHandler(ICheckoutReader checkouts, IOr
         CancellationToken cancellationToken
     )
     {
-        var stored = await checkouts.FindByProviderAsync(PaymentProvider.Fake, query.Id, cancellationToken);
+        var stored = await checkouts.FindFakeAsync(query.Id, cancellationToken);
         if (stored is null)
             return new Failure.CheckoutNotFound();
 
         var reversed = await orders.IsReversedAsync(query.Id, cancellationToken);
 
-        return new Success<FakeCheckoutView>(FakeCheckoutView.From(stored, reversed, clock.UtcNow));
+        var view = FakeCheckoutView.From(stored, reversed, clock.UtcNow);
+        if (view.CanRefund)
+            view = view with { RefundPending = await orders.HasOpenRefundAsync(query.Id, cancellationToken) };
+
+        return new Success<FakeCheckoutView>(view);
     }
 }

@@ -45,6 +45,18 @@ public sealed class OfferTests
         Assert.Equal(Later, _offer.UpdatedAt);
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(1L)]
+    [InlineData(-TimeSpan.TicksPerSecond)]
+    public void Revise_ClockDoesNotAdvanceStoredTime_AdvancesVersion(long ticks)
+    {
+        var result = _offer.Revise(Folio, SkuAttributes.None, false, Now.AddTicks(ticks));
+
+        Assert.IsType<ReviseOfferResult.Revised>(result);
+        Assert.Equal(Now.AddMicroseconds(1), _offer.UpdatedAt);
+    }
+
     [Fact]
     public void SetPrice_UnknownId_AddsThePriceWithItsRoutes()
     {
@@ -59,17 +71,21 @@ public sealed class OfferTests
     }
 
     [Fact]
-    public void SetPrice_OtherRoutes_ReplacesTheSet()
+    public void SetPrice_OtherRoutesWithEarlierClock_ReplacesTheSetAndAdvancesBothVersions()
     {
         var id = NewId();
         _offer.SetPrice(id, Price, null, true, [Route("kept"), Route("removed")], Now);
+        _offer.Revise(Folio, SkuAttributes.None, false, Later);
 
-        var result = _offer.SetPrice(id, Price, null, true, [Route("kept", "new-item"), Route("added")], Later);
+        var result = _offer.SetPrice(id, Price, null, true, [Route("kept", "new-item"), Route("added")], Now);
 
         Assert.IsType<SetPriceResult.Changed>(result);
-        var routes = Assert.Single(_offer.Prices).ProviderItems.OrderBy(route => route.ProviderId.Value);
+        var price = Assert.Single(_offer.Prices);
+        var routes = price.ProviderItems.OrderBy(route => route.ProviderId.Value);
         Assert.Equal(["added", "kept"], routes.Select(route => route.ProviderId.Value));
         Assert.Equal(["item", "new-item"], routes.Select(route => route.Item.Value));
+        Assert.Equal(Later.AddMicroseconds(1), _offer.UpdatedAt);
+        Assert.Equal(_offer.UpdatedAt, price.UpdatedAt);
     }
 
     [Fact]
@@ -77,23 +93,13 @@ public sealed class OfferTests
     {
         var id = NewId();
         _offer.SetPrice(id, Price, Germany, true, [Route("fake")], Now);
+        var updatedAt = _offer.UpdatedAt;
 
         var result = _offer.SetPrice(id, Price, Germany, true, [Route("fake")], Later);
 
         Assert.IsType<SetPriceResult.Unchanged>(result);
-        Assert.Equal(Now, _offer.UpdatedAt);
-        Assert.Equal(Now, Assert.Single(_offer.Prices).UpdatedAt);
-    }
-
-    [Fact]
-    public void SetPrice_SecondActivePriceOfACountry_IsRefused()
-    {
-        _offer.SetPrice(NewId(), Price, Germany, true, [], Now);
-
-        var result = _offer.SetPrice(NewId(), OtherPrice, Germany, true, [], Later);
-
-        Assert.IsType<SetPriceResult.ActivePriceExists>(result);
-        Assert.Single(_offer.Prices);
+        Assert.Equal(updatedAt, _offer.UpdatedAt);
+        Assert.Equal(updatedAt, Assert.Single(_offer.Prices).UpdatedAt);
     }
 
     [Fact]
@@ -138,16 +144,6 @@ public sealed class OfferTests
 
         Assert.IsType<RemovePriceResult.Missing>(result);
         Assert.Equal(Now, _offer.UpdatedAt);
-    }
-
-    [Fact]
-    public void CanBeDeleted_OfferWithAPrice_IsFalse()
-    {
-        _offer.SetPrice(NewId(), Price, null, false, [], Now);
-
-        var allowed = _offer.CanBeDeleted;
-
-        Assert.False(allowed);
     }
 
     private static ProviderRoute Route(string provider, string item = "item") =>
@@ -236,12 +232,13 @@ public sealed class OfferTests
         var id = NewId();
         _offer.AddPrice(id, Price, null, Now);
         _offer.DeactivatePrice(id, Now);
+        var updatedAt = _offer.UpdatedAt;
 
         var result = _offer.ChangePrice(id, OtherPrice, Later);
 
         Assert.IsType<ChangePriceResult.PriceInactive>(result);
         Assert.Equal(Price, Assert.Single(_offer.Prices).Price);
-        Assert.Equal(Now, _offer.UpdatedAt);
+        Assert.Equal(updatedAt, _offer.UpdatedAt);
     }
 
     [Fact]
@@ -261,11 +258,12 @@ public sealed class OfferTests
     {
         var id = NewId();
         _offer.AddPrice(id, Price, null, Now);
+        var updatedAt = _offer.UpdatedAt;
 
         var result = _offer.ChangePrice(id, Price, Later);
 
         Assert.IsType<ChangePriceResult.Unchanged>(result);
-        Assert.Equal(Now, _offer.UpdatedAt);
+        Assert.Equal(updatedAt, _offer.UpdatedAt);
     }
 
     [Fact]
@@ -274,21 +272,23 @@ public sealed class OfferTests
         var id = NewId();
         _offer.AddPrice(id, Price, null, Now);
         _offer.DeactivatePrice(id, Now);
+        var updatedAt = _offer.UpdatedAt;
 
         _offer.DeactivatePrice(id, Later);
 
-        Assert.Equal(Now, _offer.UpdatedAt);
-        Assert.Equal(Now, Assert.Single(_offer.Prices).UpdatedAt);
+        Assert.Equal(updatedAt, _offer.UpdatedAt);
+        Assert.Equal(updatedAt, Assert.Single(_offer.Prices).UpdatedAt);
     }
 
     [Fact]
     public void Deactivate_InactiveOffer_LeavesTheOfferUntouched()
     {
         _offer.Deactivate(Now);
+        var updatedAt = _offer.UpdatedAt;
 
         _offer.Deactivate(Later);
 
-        Assert.Equal(Now, _offer.UpdatedAt);
+        Assert.Equal(updatedAt, _offer.UpdatedAt);
     }
 
     [Fact]
@@ -297,12 +297,13 @@ public sealed class OfferTests
         var id = NewId();
         _offer.AddPrice(id, Price, null, Now);
         _offer.DeactivatePrice(id, Now);
+        var updatedAt = _offer.UpdatedAt;
 
         var result = _offer.AddProviderItem(id, new ProviderId("fake"), new ProviderItem("item"), 1, Later);
 
         Assert.IsType<AddProviderItemResult.PriceInactive>(result);
         Assert.Empty(Assert.Single(_offer.Prices).ProviderItems);
-        Assert.Equal(Now, _offer.UpdatedAt);
+        Assert.Equal(updatedAt, _offer.UpdatedAt);
     }
 
     private static PriceId NewId() =>

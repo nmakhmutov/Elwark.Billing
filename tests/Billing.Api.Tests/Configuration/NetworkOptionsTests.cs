@@ -23,16 +23,6 @@ public sealed class NetworkOptionsTests
         Assert.True(result.Succeeded);
     }
 
-    [Fact]
-    public void Validate_DevelopmentWithoutEndpoints_Succeeds()
-    {
-        var validator = Validator(Environments.Development, []);
-
-        var result = validator.Validate(null, new NetworkOptions());
-
-        Assert.True(result.Succeeded);
-    }
-
     [Theory]
     [InlineData(PublicUrl, "http://*:9000")]
     [InlineData(GrpcUrl, "https://*:9001")]

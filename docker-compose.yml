@@ -1,10 +1,9 @@
 name: elwark-billing
 
-x-environment: &environment
+x-runtime: &runtime
   DOTNET_ENVIRONMENT: Development
-  ConnectionStrings__PostgreSQL: Host=/var/run/postgresql;Database=billing;Username=billing
-  Billing__Identity__Authority: ${BILLING_IDENTITY_AUTHORITY:-https://host.docker.internal:5001}
-  Billing__Providers__Fake__Enabled: "true"
+  ConnectionStrings__PostgreSQL: Host=postgres;Database=billing;Username=billing_runtime;Maximum Pool Size=5
+  PGPASSWORD: ${BILLING_DB_PASSWORD:?Set BILLING_DB_PASSWORD}
 
 x-healthcheck: &healthcheck
   test:
@@ -22,13 +21,14 @@ x-healthcheck: &healthcheck
 services:
   postgres:
     image: postgres:18
-    network_mode: none
-    command: ["postgres", "-c", "listen_addresses="]
+    networks: [database]
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/billing-pg_hba.conf"]
     environment:
       POSTGRES_USER: billing
       POSTGRES_DB: billing
       POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
+      - ./tools/compose/pg_hba.conf:/etc/postgresql/billing-pg_hba.conf:ro
       - data:/var/lib/postgresql
       - socket:/var/run/postgresql
     healthcheck:
@@ -37,30 +37,60 @@ services:
       timeout: 3s
       retries: 30
 
-  migrate:
-    image: elwark-billing-api:local
-    build:
-      context: .
-      target: api
-    command: ["--migrate-database"]
-    environment: *environment
+  roles:
+    image: postgres:18
+    network_mode: none
+    entrypoint: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "billing", "-d", "billing", "-f", "/roles.sql"]
+    environment:
+      BILLING_DDL_PASSWORD: ${BILLING_DDL_PASSWORD:?Set BILLING_DDL_PASSWORD}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?Set BILLING_DB_PASSWORD}
     volumes:
       - socket:/var/run/postgresql:ro
+      - ./tools/compose/roles.sql:/roles.sql:ro
     depends_on:
       postgres:
         condition: service_healthy
 
-  api:
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME}-cli:local
+    build:
+      context: .
+      target: cli
+    command: ["migrate"]
+    networks: [database]
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__PostgreSQL: Host=postgres;Database=billing;Username=billing_ddl
+      PGPASSWORD: ${BILLING_DDL_PASSWORD:?Set BILLING_DDL_PASSWORD}
+      Persistence__RuntimeRole: billing_runtime
+    depends_on:
+      roles:
+        condition: service_completed_successfully
+
+  verify-database:
+    image: ${COMPOSE_PROJECT_NAME}-cli:local
+    pull_policy: never
+    command: ["verify-database"]
+    networks: [database]
+    environment: *runtime
     depends_on:
       migrate:
         condition: service_completed_successfully
-    volumes:
-      - socket:/var/run/postgresql:ro
+
+  api:
+    build:
+      context: .
+      target: api
+    networks: [database, default]
+    depends_on:
+      verify-database:
+        condition: service_completed_successfully
     healthcheck: *healthcheck
-    image: elwark-billing-api:local
-    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME}-api:local
     environment:
-      <<: *environment
+      <<: *runtime
+      Billing__Identity__Authority: ${BILLING_IDENTITY_AUTHORITY:-https://host.docker.internal:5001}
+      Billing__Providers__Fake__Enabled: "true"
       Billing__PublicOrigin: http://localhost:5080
       Billing__Providers__Fake__WebhookSecret: ${BILLING_FAKE_WEBHOOK_SECRET:-}
       Billing__Products__0__Id: folio
@@ -93,6 +123,10 @@ services:
       MachineTokens__ClientSecret: ${BILLING_WORKER_CLIENT_SECRET:-not-configured}
     ports:
       - "127.0.0.1:5082:8080"
+
+networks:
+  database:
+    internal: true
 
 volumes:
   data:

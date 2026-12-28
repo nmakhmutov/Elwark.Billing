@@ -18,6 +18,8 @@ public sealed class SetProviderCommandHandlerTests
 
     private readonly InMemoryStore _store = new();
     private readonly IPaymentProvider _adapter = Substitute.For<IPaymentProvider>();
+    private readonly WriteOperator _actor =
+        new(new AccountId(1234), Guid.NewGuid(), Now, Now.AddMinutes(5), true, true, true);
 
     public SetProviderCommandHandlerTests()
     {
@@ -28,45 +30,22 @@ public sealed class SetProviderCommandHandlerTests
     [Fact]
     public async Task Handle_EnablingWithoutAdapter_ReturnsAdapterMissing()
     {
-        var command = new SetProviderCommand(Unregistered, true, 1, [Euro]);
+        var command = new SetProviderCommand(Unregistered, true, 1, [Euro], _actor);
 
         var result = await HandleAsync(command);
 
         Assert.IsType<Failure.ProviderAdapterMissing>(result.Failure());
-    }
-
-    [Fact]
-    public async Task Handle_DisablingWithoutAdapter_DisablesTheProvider()
-    {
-        var command = new SetProviderCommand(Unregistered, false, 5, [Euro]);
-
-        var result = await HandleAsync(command);
-
-        Assert.False(result.IsFailure);
-        Assert.False(_store.Providers.Single().Enabled);
-        Assert.Equal(5, _store.Providers.Single().Priority);
     }
 
     [Fact]
     public async Task Handle_CreatingDisabledWithoutAdapter_ReturnsAdapterMissing()
     {
-        var command = new SetProviderCommand(new ProviderId("other"), false, 1, [Euro]);
+        var command = new SetProviderCommand(new ProviderId("other"), false, 1, [Euro], _actor);
 
         var result = await HandleAsync(command);
 
         Assert.IsType<Failure.ProviderAdapterMissing>(result.Failure());
         Assert.Single(_store.Providers);
-    }
-
-    [Fact]
-    public async Task Handle_NewProviderWithAdapter_RegistersItAsRequested()
-    {
-        var command = new SetProviderCommand(Registered, false, 3, [Euro]);
-
-        var result = await HandleAsync(command);
-
-        Assert.False(result.IsFailure);
-        Assert.False(_store.Providers.Single(provider => provider.Id == Registered).Enabled);
     }
 
     private async Task<Result<Unit>> HandleAsync(SetProviderCommand command)

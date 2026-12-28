@@ -1,5 +1,7 @@
+using Billing.Domain.Extensions;
 using Billing.Integration.Tests.Support;
 using Grpc.Core;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Billing.Integration.Tests.Api.Operations;
 
@@ -11,18 +13,19 @@ public sealed class OperationsAuthorizationTests : IAsyncLifetime
     private const string ReadScope = "billing.admin.read";
     private ApiHost _host = null!;
 
-    public static TheoryData<string> Reads =>
+    private static readonly string[] Reads =
         [
             "ListOffers", "ListPrices", "ListProviders", "ListOrders", "GetOrder", "ListPaymentEvents",
-            "ListReviewEvents"
+            "ListReviewEvents", "ListRefundReviews"
         ];
 
-    public static TheoryData<string> Writes =>
+    private static readonly string[] Writes =
         [
-            "SetOffer", "DeleteOffer", "SetPrice", "DeletePrice", "SetProvider", "RefundOrder", "RetryReviewEvent"
+            "SetOffer", "DeleteOffer", "SetPrice", "DeletePrice", "SetProvider", "RefundOrder", "RetryReviewEvent",
+            "RequestRefundCheck", "ConfirmRefundResult"
         ];
 
-    public static TheoryData<string> Operations => [.. Reads, .. Writes];
+    private static readonly string[] Operations = [.. Reads, .. Writes];
 
     public async ValueTask InitializeAsync() =>
         _host = await ApiHost.StartAsync(new Dictionary<string, string?>
@@ -33,106 +36,105 @@ public sealed class OperationsAuthorizationTests : IAsyncLifetime
     public async ValueTask DisposeAsync() =>
         await _host.DisposeAsync();
 
-    [Theory]
-    [MemberData(nameof(Operations))]
-    public async Task Authorize_AdminCallingAnyOperation_ReachesStorage(string operation)
+    [Fact]
+    public async Task Authorize_AdminCallingAnyOperation_ReachesStorage() =>
+        await AssertOperationsAsync(Operations, TestTokens.Staff(Admin), StatusCode.Unavailable);
+
+    [Fact]
+    public async Task Authorize_ViewerReading_ReachesStorage() =>
+        await AssertOperationsAsync(Reads, TestTokens.Staff(Viewer), StatusCode.Unavailable);
+
+    [Fact]
+    public async Task Authorize_ViewerReadingWithoutVerificationTime_ReachesStorage()
+    {
+        var token = TestTokens.Staff(Viewer);
+        token.Claims.Remove("elwark:user_verified_at");
+
+        await AssertOperationsAsync(Reads, token, StatusCode.Unavailable);
+    }
+
+    [Fact]
+    public async Task Authorize_AdminWithAdditionalRole_CanReadAndWrite()
     {
         var token = TestTokens.Staff(Admin);
+        token.Claims["role"] = new[] { OtherRole, Admin };
 
-        var calls = new OperationCalls(_host);
-
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
-
-        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
+        await AssertOperationsAsync(Operations, token, StatusCode.Unavailable);
     }
 
     [Theory]
-    [MemberData(nameof(Reads))]
-    public async Task Authorize_ViewerReading_ReachesStorage(string operation)
+    [InlineData(-121)]
+    [InlineData(30)]
+    public async Task Authorize_WriteWithStaleOrFutureVerification_ReturnsPermissionDenied(int offset)
     {
-        var token = TestTokens.Staff(Viewer);
+        var token = TestTokens.Staff(Admin, TimeProvider.System.UtcNow.AddSeconds(offset));
 
-        var calls = new OperationCalls(_host);
-
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
-
-        Assert.Equal(StatusCode.Unavailable, error.StatusCode);
+        await AssertOperationsAsync(Writes, token, StatusCode.PermissionDenied);
     }
 
     [Theory]
-    [MemberData(nameof(Writes))]
-    public async Task Authorize_ViewerWriting_ReturnsPermissionDenied(string operation)
+    [InlineData(null)]
+    [InlineData("invalid")]
+    [InlineData("999999999999")]
+    public async Task Authorize_WriteWithMissingOrInvalidVerification_ReturnsPermissionDenied(string? verified)
     {
-        var token = TestTokens.Staff(Viewer);
+        const string claim = "elwark:user_verified_at";
+        var token = TestTokens.Staff(Admin);
+        if (verified is null)
+            token.Claims.Remove(claim);
+        else
+            token.Claims[claim] = verified;
 
-        var calls = new OperationCalls(_host);
-
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
-
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        await AssertOperationsAsync(Writes, token, StatusCode.PermissionDenied);
     }
 
-    [Theory]
-    [MemberData(nameof(Operations))]
-    public async Task Authorize_StaffTokenWithoutBillingRole_ReturnsPermissionDenied(string operation)
-    {
-        var token = TestTokens.Staff(OtherRole);
+    [Fact]
+    public async Task Authorize_ViewerWriting_ReturnsPermissionDenied() =>
+        await AssertOperationsAsync(Writes, TestTokens.Staff(Viewer), StatusCode.PermissionDenied);
 
-        var calls = new OperationCalls(_host);
+    [Fact]
+    public async Task Authorize_StaffTokenWithoutBillingRole_ReturnsPermissionDenied() =>
+        await AssertOperationsAsync(Operations, TestTokens.Staff(OtherRole), StatusCode.PermissionDenied);
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
-
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
-    }
-
-    [Theory]
-    [MemberData(nameof(Operations))]
-    public async Task Authorize_StaffTokenWithoutRoleClaim_ReturnsPermissionDenied(string operation)
+    [Fact]
+    public async Task Authorize_StaffTokenWithoutRoleClaim_ReturnsPermissionDenied()
     {
         var token = TestTokens.Staff();
         token.Claims.Remove("role");
-        var calls = new OperationCalls(_host);
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
-
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        await AssertOperationsAsync(Operations, token, StatusCode.PermissionDenied);
     }
 
-    [Theory]
-    [MemberData(nameof(Writes))]
-    public async Task Authorize_ReadScopeTokenWriting_ReturnsPermissionDenied(string operation)
+    [Fact]
+    public async Task Authorize_ReadScopeTokenWriting_ReturnsPermissionDenied()
     {
         var token = TestTokens.Staff(Admin);
         token.Claims["scope"] = ReadScope;
 
-        var calls = new OperationCalls(_host);
-
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
-
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        await AssertOperationsAsync(Writes, token, StatusCode.PermissionDenied);
     }
 
-    [Theory]
-    [MemberData(nameof(Operations))]
-    public async Task Authorize_MachineToken_ReturnsPermissionDenied(string operation)
-    {
-        var token = TestTokens.Machine();
+    [Fact]
+    public async Task Authorize_MachineToken_ReturnsPermissionDenied() =>
+        await AssertOperationsAsync(Operations, TestTokens.Machine(), StatusCode.PermissionDenied);
 
+    [Fact]
+    public async Task Authorize_NoToken_ReturnsUnauthenticated() =>
+        await AssertOperationsAsync(Operations, null, StatusCode.Unauthenticated);
+
+    private async Task AssertOperationsAsync(
+        IEnumerable<string> operations,
+        SecurityTokenDescriptor? token,
+        StatusCode expected
+    )
+    {
         var calls = new OperationCalls(_host);
 
-        var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
+        await Assert.AllAsync(operations, async operation =>
+        {
+            var error = await Assert.ThrowsAsync<RpcException>(() => calls.InvokeAsync(operation, token));
 
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
-    }
-
-    [Theory]
-    [MemberData(nameof(Operations))]
-    public async Task Authorize_NoToken_ReturnsUnauthenticated(string operation)
-    {
-        var call = () => new OperationCalls(_host).InvokeAsync(operation);
-
-        var error = await Assert.ThrowsAsync<RpcException>(call);
-
-        Assert.Equal(StatusCode.Unauthenticated, error.StatusCode);
+            Assert.Equal(expected, error.StatusCode);
+        });
     }
 }

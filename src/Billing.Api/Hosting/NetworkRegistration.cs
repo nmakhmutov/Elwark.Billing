@@ -14,10 +14,8 @@ internal static class NetworkRegistration
         internal void AddNetwork()
         {
             var services = builder.Services;
-            services.AddSingleton<IValidateOptions<NetworkOptions>, NetworkOptions.Validator>();
-            services.AddOptions<NetworkOptions>()
-                .BindConfiguration(NetworkOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<NetworkOptions, NetworkOptions.Validator>()
+                .BindConfiguration(NetworkOptions.SectionPath);
 
             builder.WebHost.ConfigureKestrel(kestrel =>
             {

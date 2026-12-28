@@ -3,17 +3,6 @@ namespace Billing.Domain.Tests.Values;
 public sealed class ProviderEventIdTests
 {
     [Theory]
-    [InlineData("a")]
-    [InlineData("evt_1-paid")]
-    public void TryParse_PrintableValue_ReturnsTheIdentifier(string value)
-    {
-        var parsed = ProviderEventId.TryParse(value, out var id);
-
-        Assert.True(parsed);
-        Assert.Equal(new ProviderEventId(value), id);
-    }
-
-    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]

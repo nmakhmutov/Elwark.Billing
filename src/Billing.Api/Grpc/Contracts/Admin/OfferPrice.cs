@@ -1,3 +1,4 @@
+using Billing.Application;
 using Billing.Application.Catalog;
 using Billing.Application.Catalog.SetPrice;
 using Elwark.Contracts.Billing.V1;
@@ -10,7 +11,7 @@ namespace Elwark.Contracts.Billing.Admin.V1;
 
 public sealed partial class OfferPrice
 {
-    internal SetPriceCommand ToCommand() =>
+    internal SetPriceCommand ToCommand(WriteOperator writeOperator) =>
         new(
             V1.PriceId.ToDomain(PriceId),
             Billing.V1.SkuId.ToDomain(Sku),
@@ -18,7 +19,8 @@ public sealed partial class OfferPrice
             ToCountry(),
             Active,
             [.. Bindings.Select(binding => binding.ToDomain())],
-            UpdatedAt.ToUpdatedAt()
+            UpdatedAt.ToUpdatedAt(),
+            writeOperator
         );
 
     private DomainMoney ToMoney()

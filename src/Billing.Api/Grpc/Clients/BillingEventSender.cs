@@ -12,7 +12,7 @@ internal sealed class BillingEventSender(
     TimeProvider clock
 ) : IBillingEventSender
 {
-    internal static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan CallTimeout = IBillingEventSender.MaximumDuration / 2;
 
     private const string Unmappable = "UnmappableEvent";
     private const string MismatchedEvent = "EventIdMismatch";

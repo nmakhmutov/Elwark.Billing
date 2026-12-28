@@ -12,7 +12,7 @@ internal static class PersistenceRegistration
 {
     extension(IServiceCollection services)
     {
-        public IServiceCollection AddBillingPersistence()
+        public IServiceCollection AddBillingPersistence(Action<NpgsqlConnectionStringBuilder>? configure = null)
         {
             services.AddSingleton<IValidateOptions<DatabaseOptions>>(provider => new DatabaseOptions.Validator(
                 provider.GetRequiredService<IHostEnvironment>().RequiresDatabaseCertificate()
@@ -26,7 +26,7 @@ internal static class PersistenceRegistration
             );
             services.AddSingleton(provider => provider
                 .GetRequiredService<PostgresConnectionSettings>()
-                .CreateDataSource()
+                .CreateDataSource(configure)
             );
 
             return services.AddDbContext<BillingDbContext>((provider, options) =>

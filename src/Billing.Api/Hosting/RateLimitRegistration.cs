@@ -16,8 +16,8 @@ internal static class RateLimitRegistration
     {
         internal void AddRequestRateLimits()
         {
-            services.AddSingleton<IValidateOptions<RateLimitOptions>, RateLimitOptions.Validator>();
-            services.AddOptions<RateLimitOptions>().BindConfiguration(RateLimitOptions.SectionPath).ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<RateLimitOptions, RateLimitOptions.Validator>()
+                .BindConfiguration(RateLimitOptions.SectionPath);
             services.AddSingleton<ProbeLimiter>();
             services.AddRateLimiter();
             (string Name, Func<RateLimitOptions, RateLimitOptions.Bucket> GetBucket)[] policies =

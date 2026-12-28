@@ -66,12 +66,20 @@ internal sealed partial class DeliverBillingEventsCommandHandler(
         var proceed = true;
         while (proceed && claimed < RunLimitPerProduct && clock.UtcNow - started < RunBudget)
         {
-            var now = clock.UtcNow;
-            var lease = new EventLease(new LeaseId(clock.NewGuid()), now, now + LeaseDuration);
+            EventLease? lease = null;
             var limit = Math.Min(BatchSize, RunLimitPerProduct - claimed);
             var claim = await ExclusivelyAsync(
                 database,
-                token => outbox.ClaimDueAsync(product, lease, limit, token),
+                token =>
+                {
+                    var now = clock.UtcNow;
+                    if (now - started >= RunBudget)
+                        return Task.FromResult(new ClaimedBillingEvents([], []));
+
+                    lease = new EventLease(new LeaseId(clock.NewGuid()), now, now + LeaseDuration);
+
+                    return outbox.ClaimDueAsync(product, lease, limit, token);
+                },
                 cancellationToken
             );
             var batch = claim switch
@@ -82,13 +90,25 @@ internal sealed partial class DeliverBillingEventsCommandHandler(
             };
             if (batch is null)
                 return new ProductRun(delivered, retried, true);
+            if (lease is null)
+                break;
 
             claimed += batch.Readable.Count + batch.Unreadable.Count;
             foreach (var unreadable in batch.Unreadable)
                 retried += await PostponeAsync(product, unreadable, lease.Id, database, cancellationToken) ? 1 : 0;
 
+            if (LeaseExpiring(lease))
+                break;
+
+            var ids = batch.Readable.Select(item => item.Event.Id).ToArray();
+            var retained = await ExclusivelyAsync(database,
+                token => outbox.RetainedAsync(ids, lease.Id, clock.UtcNow, token), cancellationToken);
+            if (retained is not TransactionOutcome<IReadOnlyList<EventId>>.Committed current)
+                return new ProductRun(delivered, retried, true);
+
             var sends = batch.Readable
-                .Select(item => SendAsync(item, cancellationToken))
+                .Where(item => current.Value.Contains(item.Event.Id))
+                .Select(item => SendAsync(item, lease, cancellationToken))
                 .ToArray();
             var acknowledged = false;
             var halted = false;
@@ -147,13 +167,20 @@ internal sealed partial class DeliverBillingEventsCommandHandler(
 
     private async Task<(ClaimedBillingEvent Claim, DeliveryResult Result)> SendAsync(
         ClaimedBillingEvent claim,
+        EventLease lease,
         CancellationToken cancellationToken
     )
     {
+        if (LeaseExpiring(lease))
+            return (claim, DeliveryResult.NotContacted.Create("LeaseExpiring"));
+
         var result = await sender.SendAsync(claim.ProductId, claim.Event, cancellationToken);
 
         return (claim, result);
     }
+
+    private bool LeaseExpiring(EventLease lease) =>
+        clock.UtcNow + IBillingEventSender.MaximumDuration + TimeSpan.FromSeconds(1) >= lease.Until;
 
     private async Task<bool> PostponeAsync(
         ProductId product,

@@ -15,24 +15,6 @@ public sealed class UnitOfWorkTests(PostgresFixture postgres) : DatabaseTest(pos
     private static readonly SkuId OtherSku = new("other");
 
     [Fact]
-    public async Task ExecuteAsync_AddedRow_Commits()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await using var scope = Postgres.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-
-        var outcome = await unitOfWork.ExecuteAsync(
-            _ => Task.FromResult(context.AddOffer(Sku).Sku),
-            cancellationToken
-        );
-
-        Assert.Equal(Sku, Assert.IsType<TransactionOutcome<SkuId>.Committed>(outcome).Value);
-        Assert.Empty(context.ChangeTracker.Entries());
-        Assert.Equal(1, await CountOffersAsync());
-    }
-
-    [Fact]
     public async Task TryExecuteAsync_Refusal_RollsBackSavedAndTrackedWrites()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

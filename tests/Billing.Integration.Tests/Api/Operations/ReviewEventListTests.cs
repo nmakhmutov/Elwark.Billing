@@ -1,15 +1,10 @@
 using Billing.Application;
 using Billing.Application.Payments;
-using Billing.Application.Payments.ListReviewEvents;
-using Billing.Infrastructure.Persistence;
 using Billing.Integration.Tests.Support;
 using Elwark.Contracts.Billing.Admin.V1;
 using Elwark.Contracts.Common.V1;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
-using Mediator;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using DomainCheckoutId = Billing.Domain.CheckoutId;
 using WireCheckoutId = Elwark.Contracts.Billing.V1.CheckoutId;
 
@@ -227,21 +222,20 @@ public sealed class ReviewEventListTests(PostgresFixture postgres) : ReviewEvent
     public async Task ListReviewEvents_UnknownStoredKind_ReturnsUnspecified()
     {
         await UnknownCheckoutAsync();
-        await using var scope = Host.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
-        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        await using var transaction = await context.Database.BeginTransactionAsync(
-            TestContext.Current.CancellationToken
-        );
-        await context.Database.ExecuteSqlRawAsync(StoreUnknownKind, TestContext.Current.CancellationToken);
+        await Postgres.ArrangeAsync(StoreUnknownKind);
+        try
+        {
+            var response = await ListAsync();
 
-        var result = await sender.Send(
-            new ListReviewEventsQuery(null, null, PageWindow.DefaultLimit),
-            TestContext.Current.CancellationToken
-        );
-
-        var page = result.Match(value => value, failure => throw new InvalidOperationException(failure.Code));
-        Assert.Equal(PaymentEventKind.Unspecified, ReviewEvent.From(Assert.Single(page.Items)).Kind);
+            Assert.Equal(PaymentEventKind.Unspecified, Assert.Single(response.Events).Kind);
+        }
+        finally
+        {
+            await Postgres.ArrangeAsync("""
+                UPDATE provider_events SET kind = 1 WHERE kind = 9;
+                ALTER TABLE provider_events ADD CONSTRAINT ck_provider_events_kind CHECK (kind BETWEEN 1 AND 4);
+                """);
+        }
     }
 
     [Theory]

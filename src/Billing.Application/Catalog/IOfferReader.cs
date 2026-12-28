@@ -1,11 +1,11 @@
+using Billing.Application.Catalog.ListOffers;
 using Billing.Domain;
-using Billing.Domain.Offers;
 
 namespace Billing.Application.Catalog;
 
 public interface IOfferReader
 {
-    Task<IReadOnlyList<CatalogEntry>> ListAsync(
+    Task<IReadOnlyList<ListedOffer>> ListAsync(
         ProductId productId,
         Country? country,
         int offset,
@@ -13,5 +13,3 @@ public interface IOfferReader
         CancellationToken cancellationToken
     );
 }
-
-public sealed record CatalogEntry(SkuId Sku, SkuAttributes Attributes, IReadOnlyList<ListedPrice> Prices);

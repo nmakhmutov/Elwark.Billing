@@ -55,9 +55,10 @@ public sealed class Offer : AggregateRoot
         if (Attributes.Equals(attributes) && Active == active)
             return new ReviseOfferResult.Unchanged();
 
+        var changedAt = NextUpdateAt(now);
         Attributes = attributes;
         Active = active;
-        UpdatedAt = now.ToStoredPrecision();
+        UpdatedAt = changedAt;
 
         return new ReviseOfferResult.Revised();
     }
@@ -83,8 +84,8 @@ public sealed class Offer : AggregateRoot
         if (active && _prices.Any(other => other.Id != id && other.Active && other.Country == country))
             return new SetPriceResult.ActivePriceExists();
 
-        var changedAt = now.ToStoredPrecision();
         var current = _prices.SingleOrDefault(existing => existing.Id == id);
+        var changedAt = NextUpdateAt(now, current);
         if (current is null)
         {
             var added = OfferPrice.Create(id, Sku, price, country, changedAt);
@@ -109,8 +110,9 @@ public sealed class Offer : AggregateRoot
         if (current is null)
             return new RemovePriceResult.Missing();
 
+        var changedAt = NextUpdateAt(now, current);
         _prices.Remove(current);
-        UpdatedAt = now.ToStoredPrecision();
+        UpdatedAt = changedAt;
 
         return RemovePriceResult.Removed.Create(current);
     }
@@ -123,7 +125,7 @@ public sealed class Offer : AggregateRoot
         if (_prices.Any(existing => existing.Active && existing.Country == country))
             return new AddPriceResult.ActivePriceExists();
 
-        var changedAt = now.ToStoredPrecision();
+        var changedAt = NextUpdateAt(now);
         _prices.Add(OfferPrice.Create(id, Sku, price, country, changedAt));
         UpdatedAt = changedAt;
 
@@ -142,7 +144,7 @@ public sealed class Offer : AggregateRoot
         if (current.Price == price)
             return new ChangePriceResult.Unchanged();
 
-        var changedAt = now.ToStoredPrecision();
+        var changedAt = NextUpdateAt(now, current);
         current.ChangeTo(price, changedAt);
         UpdatedAt = changedAt;
 
@@ -155,7 +157,7 @@ public sealed class Offer : AggregateRoot
         if (!current.Active)
             return;
 
-        var changedAt = now.ToStoredPrecision();
+        var changedAt = NextUpdateAt(now, current);
         current.Deactivate(changedAt);
         UpdatedAt = changedAt;
     }
@@ -175,7 +177,7 @@ public sealed class Offer : AggregateRoot
         if (!price.Active)
             return new AddProviderItemResult.PriceInactive();
 
-        var changedAt = now.ToStoredPrecision();
+        var changedAt = NextUpdateAt(now, price);
         if (!price.TryAddProviderItem(providerId, item, priority, changedAt))
             return new AddProviderItemResult.ProviderAlreadyMapped();
 
@@ -189,8 +191,9 @@ public sealed class Offer : AggregateRoot
         if (!Active)
             return;
 
+        var changedAt = NextUpdateAt(now);
         Active = false;
-        UpdatedAt = now.ToStoredPrecision();
+        UpdatedAt = changedAt;
     }
 
     public OfferPrice? PriceFor(Country? country)
@@ -205,4 +208,12 @@ public sealed class Offer : AggregateRoot
 
     private OfferPrice Find(PriceId id) =>
         _prices.SingleOrDefault(price => price.Id == id) ?? throw OfferException.PriceMissing();
+
+    private DateTimeOffset NextUpdateAt(DateTimeOffset now, OfferPrice? price = null)
+    {
+        var previous = price is not null && price.UpdatedAt > UpdatedAt ? price.UpdatedAt : UpdatedAt;
+        var storedTime = now.ToStoredPrecision();
+
+        return storedTime > previous ? storedTime : previous.AddMicroseconds(1);
+    }
 }

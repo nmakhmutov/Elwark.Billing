@@ -54,9 +54,11 @@ public sealed class PostgresConnectionSettings : IDisposable
         return new PostgresConnectionSettings(builder.ConnectionString, LoadCertificate(rootCertificatePem));
     }
 
-    public NpgsqlDataSource CreateDataSource()
+    public NpgsqlDataSource CreateDataSource(Action<NpgsqlConnectionStringBuilder>? configure = null)
     {
-        var dataSource = new NpgsqlDataSourceBuilder(ConnectionString);
+        var connection = new NpgsqlConnectionStringBuilder(ConnectionString);
+        configure?.Invoke(connection);
+        var dataSource = new NpgsqlDataSourceBuilder(connection.ConnectionString);
         dataSource.UseBillingJson();
         if (RootCertificate is not null)
             dataSource.UseRootCertificate(RootCertificate);

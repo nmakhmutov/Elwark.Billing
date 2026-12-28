@@ -14,6 +14,15 @@ internal readonly record struct AdvisoryLockKey(int Class, int Object)
     private const string OrderScope = "order";
     private const char Separator = ':';
 
+    public static AdvisoryLockKey ForRefundChecks(ProviderId provider) => From("refund-checks", provider);
+
+    public static AdvisoryLockKey ForProviderEvent(ProviderId provider, ProviderEventId id) =>
+        From("provider-event", provider, id);
+
+    public static AdvisoryLockKey ForAccount(AccountId account) => From("account", account);
+
+    public static AdvisoryLockKey ForAccountEvent(EventId eventId) => From("account-event", eventId);
+
     public static AdvisoryLockKey ForCheckout(ProductId product, AccountId account, IdempotencyKey idempotencyKey) =>
         From(CheckoutScope, product, account, idempotencyKey);
 

@@ -1,14 +1,17 @@
+using System.Data.Common;
 using Billing.Application.Delivery.DeliverBillingEvents;
 using Billing.Application.Payments;
 using Billing.Domain;
 using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Entities;
+using Billing.Infrastructure.Repositories;
 using Billing.Integration.Tests.Support;
 using Elwark.Contracts.Billing.Events.V1;
 using Grpc.Core;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog.Events;
 using EventId = Billing.Domain.EventId;
@@ -27,6 +30,30 @@ public sealed class DeliveryIsolationTests(PostgresFixture postgres) : DeliveryT
 
     private static readonly TimeSpan FirstRetry = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(60);
+
+    [Fact]
+    public async Task Claim_ReadableBatch_LoadsAllPayloadsInOneQuery()
+    {
+        await SeedCompletedAsync(TestProducts.Folio, Batch);
+        var commands = new CommandCounter();
+        using var settings = PostgresConnectionSettings.Create(Postgres.ConnectionString, null, false);
+        await using var dataSource = settings.CreateDataSource();
+        var options = new DbContextOptionsBuilder<BillingDbContext>();
+        options.UseBillingPersistence(dataSource).AddInterceptors(commands);
+        await using var context = new BillingDbContext(options.Options);
+        await using var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        var now = Clock.GetUtcNow();
+        var lease = new EventLease(new LeaseId(Guid.CreateVersion7()), now, now.AddMinutes(1));
+        var repository = new OutboxRepository(context, Clock);
+
+        var result = await repository.ClaimDueAsync(
+            new ProductId(TestProducts.Folio), lease, Batch, TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(Batch, result.Readable.Count);
+        Assert.Empty(result.Unreadable);
+        Assert.Equal(3, commands.Count);
+    }
 
     [Theory]
     [InlineData("payload = jsonb_set(payload, ARRAY['$type'], '\"purchase_renamed\"')")]
@@ -209,10 +236,14 @@ public sealed class DeliveryIsolationTests(PostgresFixture postgres) : DeliveryT
     public async Task Deliver_CallerCancelsMidBatch_KeepsTheUnansweredEventLeased()
     {
         var ids = await SeedCompletedAsync(TestProducts.Folio, 2);
+        var secondReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Folio.Answer = async (request, context) =>
         {
             if (ProductServer.EventIdOf(request) == ids[1])
+            {
+                secondReceived.SetResult();
                 await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            }
 
             return await ProductServer.Acknowledge(request, context);
         };
@@ -220,9 +251,16 @@ public sealed class DeliveryIsolationTests(PostgresFixture postgres) : DeliveryT
         await using var scope = Host.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
         var running = sender.Send(new DeliverBillingEventsCommand(), caller.Token).AsTask();
-        await WaitForRowsAsync(1);
-
-        await caller.CancelAsync();
+        try
+        {
+            await secondReceived.Task.WaitAsync(Patience, TestContext.Current.CancellationToken);
+            await WaitForRowsAsync(1);
+            Assert.Equal(ids[1], Assert.Single(await RowsAsync()).Id);
+        }
+        finally
+        {
+            await caller.CancelAsync();
+        }
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
         var row = Assert.Single(await RowsAsync());
@@ -303,5 +341,33 @@ public sealed class DeliveryIsolationTests(PostgresFixture postgres) : DeliveryT
             .Where(row => row.Id == id)
             .Where(row => row.Attempts == 1 && row.LeaseId == null && row.NextAttemptAt == nextAttemptAt)
             .CountAsync(TestContext.Current.CancellationToken);
+    }
+    private sealed class CommandCounter : DbCommandInterceptor
+    {
+        public int Count { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Count++;
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Count++;
+
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 }

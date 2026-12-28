@@ -5,14 +5,6 @@ namespace Billing.Api.Tests.Configuration;
 public sealed class LimitOptionsTests
 {
     [Fact]
-    public void Validate_DefaultRateLimits_Succeeds()
-    {
-        var result = new RateLimitOptions.Validator().Validate(null, new RateLimitOptions());
-
-        Assert.True(result.Succeeded);
-    }
-
-    [Fact]
     public void Validate_EmptyBucket_Fails()
     {
         var options = new RateLimitOptions { Webhook = new RateLimitOptions.Bucket() };

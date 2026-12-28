@@ -13,10 +13,10 @@ internal sealed class CheckoutConfiguration : IEntityTypeConfiguration<Checkout>
         builder.Property(x => x.Id).IsRequired(true).ValueGeneratedNever();
         builder.Property(x => x.AccountId).IsRequired(true);
         builder.Property(x => x.ProductId).IsRequired(true);
-        builder.Property(x => x.IdempotencyKey).IsRequired(true);
+        builder.Property(x => x.IdempotencyKey).IsRequired(false);
         builder.Property(x => x.Sku).IsRequired(true);
         builder.Property(x => x.Country).IsRequired(false);
-        builder.Property(x => x.ReturnUrl).IsRequired(true);
+        builder.Property(x => x.ReturnUrl).IsRequired(false);
         builder.Property(x => x.PriceId).IsRequired(true);
         builder.ComplexProperty(x => x.Price, price => price.ConfigureMoney());
         builder.Property(x => x.Attributes).IsRequired(true).HasColumnType("jsonb");
@@ -32,6 +32,7 @@ internal sealed class CheckoutConfiguration : IEntityTypeConfiguration<Checkout>
         builder.Property(x => x.DeclinedAt).IsRequired(false);
         builder.ConfigureAggregateRoot();
 
+        builder.HasIndex(x => x.AccountId);
         builder.HasIndex(x => new { x.ProductId, x.AccountId, x.IdempotencyKey })
             .IsUnique()
             .HasFilter("superseded_at IS NULL");

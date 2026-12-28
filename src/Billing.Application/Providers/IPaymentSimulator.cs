@@ -11,5 +11,5 @@ public interface IPaymentSimulator
 
     PaymentNotification Decline(CheckoutId checkout, ProviderItem item, Money amount);
 
-    PaymentNotification Refund(CheckoutId checkout, Money amount);
+    PaymentNotification Refund(CheckoutId checkout, ProviderOrderId payment, Money amount);
 }

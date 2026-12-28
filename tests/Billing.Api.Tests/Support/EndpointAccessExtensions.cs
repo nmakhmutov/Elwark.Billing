@@ -12,6 +12,7 @@ internal static class EndpointAccessExtensions
 {
     private static readonly string[] Policies =
     [
+        BillingPolicies.AccountEvents,
         BillingPolicies.ReadReceipts,
         BillingPolicies.ReadOperations,
         BillingPolicies.WriteOperations,

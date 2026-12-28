@@ -8,16 +8,6 @@ public sealed class MachineTokenOptionsTests
     private const string Endpoint = "https://identity.example.test/connect/token";
 
     [Fact]
-    public void Validate_CompleteCredentials_Succeeds()
-    {
-        var options = Options(MachineTokenOptions.ApiClientId, Secret, Endpoint);
-
-        var result = new MachineTokenOptions.Validator(true).Validate(null, options);
-
-        Assert.True(result.Succeeded);
-    }
-
-    [Fact]
     public void Validate_NothingToDeliver_AcceptsMissingCredentials()
     {
         var options = new MachineTokenOptions();

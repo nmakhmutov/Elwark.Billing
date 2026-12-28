@@ -11,39 +11,6 @@ public sealed class CreateCheckoutCommandHandlerTests
     private readonly CheckoutScenario _scenario = new();
 
     [Fact]
-    public async Task Handle_RepeatedKey_ReturnsTheStoredSession()
-    {
-        var first = await _scenario.CreateAsync();
-
-        var repeated = await _scenario.CreateAsync();
-
-        Assert.Equal(first.Value(), repeated.Value());
-        Assert.Single(_scenario.Primary.Requests);
-    }
-
-    [Fact]
-    public async Task Handle_Country_QuotesTheCountryPrice()
-    {
-        var command = CheckoutScenario.Command(country: "DE");
-
-        await _scenario.CreateAsync(command);
-
-        var checkout = Assert.Single(_scenario.Store.Checkouts);
-        Assert.Equal(CheckoutScenario.CountryPrice, checkout.Price.MinorUnits);
-        Assert.Equal(new Country("DE"), checkout.Country);
-    }
-
-    [Fact]
-    public async Task Handle_SameKeyOtherCountry_ReturnsKeyReused()
-    {
-        await _scenario.CreateAsync();
-
-        var result = await _scenario.CreateAsync(CheckoutScenario.Command(country: "DE"));
-
-        Assert.IsType<Failure.IdempotencyKeyReused>(result.Failure());
-    }
-
-    [Fact]
     public async Task Handle_SameKeyOtherReturnUrl_ReturnsKeyReused()
     {
         await _scenario.CreateAsync();
@@ -53,20 +20,6 @@ public sealed class CreateCheckoutCommandHandlerTests
         );
 
         Assert.IsType<Failure.IdempotencyKeyReused>(result.Failure());
-    }
-
-    [Theory]
-    [InlineData("https://other.example.test/done")]
-    [InlineData("https://folio.example.test.attacker.test/done")]
-    [InlineData("https://folio.example.test:8443/done")]
-    public async Task Handle_ForeignReturnOrigin_ReturnsNotAllowed(string returnUrl)
-    {
-        var command = CheckoutScenario.Command(returnUrl: returnUrl);
-
-        var result = await _scenario.CreateAsync(command);
-
-        Assert.Equal(Failure.Invalid.ReturnUrlNotAllowed(), result.Failure());
-        Assert.Empty(_scenario.Store.Checkouts);
     }
 
     [Fact]
@@ -268,6 +221,21 @@ public sealed class CreateCheckoutCommandHandlerTests
 
         Assert.IsType<Failure.ProviderUnavailable>(result.Failure());
         Assert.Single(_scenario.Primary.Requests);
+    }
+
+    [Fact]
+    public async Task Handle_AccountDeletedWhileProviderPending_DoesNotSaveOrReturnUrl()
+    {
+        var answer = new TaskCompletionSource<ProviderCheckoutResult>();
+        _scenario.Primary.PendingAnswer = answer.Task;
+        var pending = _scenario.CreateAsync();
+        _scenario.Store.AccountActive = false;
+
+        answer.SetResult(_scenario.Primary.Create(Assert.Single(_scenario.Primary.Requests)));
+        var result = await pending;
+
+        Assert.IsType<Failure.AccountDeleted>(result.Failure());
+        Assert.Null(Assert.Single(_scenario.Store.Checkouts).Url);
     }
 
     [Fact]

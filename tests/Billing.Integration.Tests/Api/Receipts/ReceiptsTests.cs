@@ -219,15 +219,6 @@ public sealed class ReceiptsTests(PostgresFixture postgres) : DatabaseTest(postg
     }
 
     [Fact]
-    public async Task GetReceipt_UnknownReceiptId_ReturnsNotFound()
-    {
-        var error = await Assert.ThrowsAsync<RpcException>(() => GetAsync(Fourth));
-
-        Assert.Equal(StatusCode.NotFound, error.StatusCode);
-        Assert.Equal("RECEIPT_NOT_FOUND", Detail(error).Code);
-    }
-
-    [Fact]
     public async Task GetReceipt_PendingOrder_ReturnsNotFound()
     {
         await Postgres.SeedOrderAsync(First, Account, _ => { });

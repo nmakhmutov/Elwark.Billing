@@ -39,7 +39,6 @@ internal static class ApiExtensions
     {
         internal void UseBillingApi()
         {
-            app.UseMiddleware<RequestCompletionMiddleware>();
             app.UseProblems();
             app.UseNetwork();
             app.UseIngress();
@@ -57,6 +56,8 @@ internal static class ApiExtensions
         {
             app.MapHealth();
             app.MapPaymentWebhooks();
+            app.MapGrpcService<AccountEventsGrpcService>()
+                .RequireRateLimiting(RateLimitPolicies.Grpc);
             app.MapGrpcService<CheckoutGrpcService>()
                 .RequireRateLimiting(RateLimitPolicies.Grpc);
             app.MapGrpcService<ReceiptsGrpcService>()

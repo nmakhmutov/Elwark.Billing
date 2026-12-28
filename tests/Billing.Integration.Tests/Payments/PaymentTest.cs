@@ -187,7 +187,7 @@ public abstract class PaymentTest(PostgresFixture postgres) : CheckoutTest(postg
 
     private protected async Task<IAsyncDisposable> BreakOutboxAsync()
     {
-        await ExecuteAsync("ALTER TABLE outbox ADD CONSTRAINT test_block CHECK (false) NOT VALID");
+        await Postgres.ArrangeAsync("ALTER TABLE outbox ADD CONSTRAINT test_block CHECK (false) NOT VALID");
 
         return new Repair(this);
     }
@@ -229,7 +229,7 @@ public abstract class PaymentTest(PostgresFixture postgres) : CheckoutTest(postg
                 return;
 
             _repaired = true;
-            await test.ExecuteAsync("ALTER TABLE outbox DROP CONSTRAINT test_block");
+            await test.Postgres.ArrangeAsync("ALTER TABLE outbox DROP CONSTRAINT test_block");
         }
     }
 }

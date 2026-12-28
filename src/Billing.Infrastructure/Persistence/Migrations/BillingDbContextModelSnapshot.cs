@@ -19,7 +19,7 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224091203_InitialSchema";
+    public override string LastMigrationId => "20261228062632_InitialSchema";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -62,7 +62,6 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("expires_at");
 
                 b.Property<string>("IdempotencyKey")
-                    .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("idempotency_key");
 
@@ -90,7 +89,6 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("provider_order_id");
 
                 b.Property<string>("ReturnUrl")
-                    .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("return_url");
 
@@ -137,6 +135,9 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("pk_checkouts");
+
+                b.HasIndex("AccountId")
+                    .HasDatabaseName("ix_checkouts_account_id");
 
                 b.HasIndex("ExpiresAt")
                     .HasDatabaseName("ix_checkouts_expires_at")
@@ -276,13 +277,81 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("provider_items");
             });
 
+        modelBuilder.Entity("Billing.Domain.Orders.ManualRefundAttempt", b =>
+            {
+                b.Property<Guid>("OrderId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("order_id");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer")
+                    .HasColumnName("sequence");
+
+                b.Property<long>("ActorId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("actor_id");
+
+                b.Property<string>("ConfirmationId")
+                    .HasColumnType("text")
+                    .HasColumnName("confirmation_id");
+
+                b.Property<string>("ConfirmationReason")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("confirmation_reason");
+
+                b.Property<DateTimeOffset?>("ConfirmedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("confirmed_at");
+
+                b.Property<long?>("ConfirmedBy")
+                    .HasColumnType("bigint")
+                    .HasColumnName("confirmed_by");
+
+                b.Property<int>("Outcome")
+                    .HasColumnType("integer")
+                    .HasColumnName("outcome");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("RequestedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("requested_at");
+
+                b.Property<DateTimeOffset?>("ResolvedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("resolved_at");
+
+                b.HasKey("OrderId", "Sequence")
+                    .HasName("pk_manual_refund_attempts");
+
+                b.HasIndex("ConfirmationId")
+                    .HasDatabaseName("ix_manual_refund_attempts_confirmation_id")
+                    .HasFilter("confirmation_id IS NOT NULL");
+
+                b.ToTable("manual_refund_attempts", t =>
+                    {
+                        t.HasCheckConstraint("ck_manual_refund_attempts_actor_id", "actor_id > 0");
+
+                        t.HasCheckConstraint("ck_manual_refund_attempts_confirmation", "(confirmation_reason IS NULL AND confirmed_by IS NULL AND confirmed_at IS NULL AND (confirmation_id IS NULL OR (outcome = 3 AND confirmation_id <> '' AND resolved_at IS NOT NULL))) OR (confirmation_id IS NOT NULL AND confirmation_id <> '' AND confirmation_reason IS NOT NULL AND confirmed_by IS NOT NULL AND confirmed_by > 0 AND confirmed_at IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_manual_refund_attempts_outcome", "outcome BETWEEN 1 AND 4");
+
+                        t.HasCheckConstraint("ck_manual_refund_attempts_sequence", "sequence > 0");
+                    });
+            });
+
         modelBuilder.Entity("Billing.Domain.Orders.Order", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
-                b.Property<long>("AccountId")
+                b.Property<long?>("AccountId")
                     .HasColumnType("bigint")
                     .HasColumnName("account_id");
 
@@ -298,6 +367,14 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("LastRefundCheckAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_refund_check_at");
+
+                b.Property<DateTimeOffset?>("NextRefundCheckAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_refund_check_at");
 
                 b.Property<Guid>("PriceId")
                     .HasColumnType("uuid")
@@ -327,9 +404,27 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("purchased_at");
 
+                b.Property<Guid?>("RefundCheckLease")
+                    .HasColumnType("uuid")
+                    .HasColumnName("refund_check_lease");
+
+                b.Property<int>("RefundCheckStatus")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0)
+                    .HasColumnName("refund_check_status");
+
+                b.Property<DateTimeOffset?>("RefundLeaseUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("refund_lease_until");
+
                 b.Property<DateTimeOffset?>("RefundRequestedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("refund_requested_at");
+
+                b.Property<int?>("RefundReviewReason")
+                    .HasColumnType("integer")
+                    .HasColumnName("refund_review_reason");
 
                 b.Property<int?>("ReversalReason")
                     .HasColumnType("integer")
@@ -385,6 +480,14 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AccountId", "PurchasedAt", "Id")
                     .HasDatabaseName("ix_orders_account_id_purchased_at_id");
 
+                b.HasIndex("ProviderId", "NextRefundCheckAt", "Id")
+                    .HasDatabaseName("ix_orders_provider_id_next_refund_check_at_id")
+                    .HasFilter("next_refund_check_at IS NOT NULL");
+
+                b.HasIndex("RefundCheckStatus", "RefundRequestedAt", "Id")
+                    .HasDatabaseName("ix_orders_refund_check_status_refund_requested_at_id")
+                    .HasFilter("refund_check_status <> 0");
+
                 b.ToTable("orders");
             });
 
@@ -425,6 +528,108 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_providers");
 
                 b.ToTable("providers");
+            });
+
+        modelBuilder.Entity("Billing.Infrastructure.Persistence.Entities.AccountDeletionJob", b =>
+            {
+                b.Property<long>("AccountId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("account_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("LeaseId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("lease_id");
+
+                b.Property<DateTimeOffset>("NextAttemptAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_attempt_at");
+
+                b.HasKey("AccountId")
+                    .HasName("pk_account_deletion_jobs");
+
+                b.HasIndex("NextAttemptAt", "AccountId")
+                    .HasDatabaseName("ix_account_deletion_jobs_next_attempt_at_account_id");
+
+                b.ToTable("account_deletion_jobs");
+            });
+
+        modelBuilder.Entity("Billing.Infrastructure.Persistence.Entities.AccountDeletionReceipt", b =>
+            {
+                b.Property<Guid>("EventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("event_id");
+
+                b.Property<byte[]>("AccountFingerprint")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("account_fingerprint");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("occurred_at");
+
+                b.Property<DateTimeOffset>("ReceivedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("received_at");
+
+                b.HasKey("EventId")
+                    .HasName("pk_account_deletion_receipts");
+
+                b.HasIndex("AccountFingerprint")
+                    .HasDatabaseName("ix_account_deletion_receipts_account_fingerprint");
+
+                b.HasIndex("ReceivedAt")
+                    .HasDatabaseName("ix_account_deletion_receipts_received_at");
+
+                b.ToTable("account_deletion_receipts");
+            });
+
+        modelBuilder.Entity("Billing.Infrastructure.Persistence.Entities.FakeRefund", b =>
+            {
+                b.Property<Guid>("OrderId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("order_id");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer")
+                    .HasColumnName("sequence");
+
+                b.Property<Guid>("CheckoutId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("checkout_id");
+
+                b.Property<string>("EventId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("event_id");
+
+                b.Property<string>("ProviderOrderId")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("provider_order_id");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Amount", "Billing.Infrastructure.Persistence.Entities.FakeRefund.Amount#Money", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<string>("Currency")
+                            .IsRequired()
+                            .HasColumnType("text")
+                            .HasColumnName("currency");
+
+                        b1.Property<long>("MinorUnits")
+                            .HasColumnType("bigint")
+                            .HasColumnName("amount_minor");
+                    });
+
+                b.HasKey("OrderId", "Sequence")
+                    .HasName("pk_fake_refunds");
+
+                b.ToTable("fake_refunds");
             });
 
         modelBuilder.Entity("Billing.Infrastructure.Persistence.Entities.OutboxRow", b =>
@@ -553,6 +758,10 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("received_at");
 
+                b.Property<int?>("RefundSequence")
+                    .HasColumnType("integer")
+                    .HasColumnName("refund_sequence");
+
                 b.Property<int?>("ReviewReason")
                     .HasColumnType("integer")
                     .HasColumnName("review_reason");
@@ -563,6 +772,9 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("pk_provider_events");
+
+                b.HasIndex("CheckoutId")
+                    .HasDatabaseName("ix_provider_events_checkout_id");
 
                 b.HasIndex("NextAttemptAt", "Id")
                     .HasDatabaseName("ix_provider_events_next_attempt_at_id")
@@ -587,6 +799,30 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_provider_events_paid_columns", "kind <> 1 OR (checkout_id IS NOT NULL AND provider_item IS NOT NULL)");
                     });
+            });
+
+        modelBuilder.Entity("Billing.Infrastructure.Persistence.Entities.RefundCheckLimit", b =>
+            {
+                b.Property<string>("ProviderId")
+                    .HasColumnType("text")
+                    .HasColumnName("provider_id");
+
+                b.Property<DateTimeOffset>("AvailableAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("available_at");
+
+                b.Property<Guid?>("Lease")
+                    .HasColumnType("uuid")
+                    .HasColumnName("lease");
+
+                b.Property<DateTimeOffset?>("LeaseUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("lease_until");
+
+                b.HasKey("ProviderId")
+                    .HasName("pk_refund_check_limits");
+
+                b.ToTable("refund_check_limits");
             });
 
         modelBuilder.Entity("Billing.Domain.Offers.OfferPrice", b =>
@@ -616,14 +852,14 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_provider_items_payment_provider_provider_id");
             });
 
-        modelBuilder.Entity("Billing.Domain.Orders.Order", b =>
+        modelBuilder.Entity("Billing.Domain.Orders.ManualRefundAttempt", b =>
             {
-                b.HasOne("Billing.Domain.Checkouts.Checkout", null)
-                    .WithMany()
-                    .HasForeignKey("CheckoutId")
+                b.HasOne("Billing.Domain.Orders.Order", null)
+                    .WithMany("ManualRefundAttempts")
+                    .HasForeignKey("OrderId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
-                    .HasConstraintName("fk_orders_checkouts_checkout_id");
+                    .HasConstraintName("fk_manual_refund_attempts_order_order_id");
             });
 
         modelBuilder.Entity("Billing.Infrastructure.Persistence.Entities.OutboxRow", b =>
@@ -644,6 +880,11 @@ partial class BillingDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Billing.Domain.Offers.OfferPrice", b =>
             {
                 b.Navigation("ProviderItems");
+            });
+
+        modelBuilder.Entity("Billing.Domain.Orders.Order", b =>
+            {
+                b.Navigation("ManualRefundAttempts");
             });
 #pragma warning restore 612, 618
     }

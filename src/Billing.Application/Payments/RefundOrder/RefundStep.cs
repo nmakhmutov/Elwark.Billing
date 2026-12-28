@@ -16,5 +16,5 @@ internal closed record RefundStep
             new(failure);
     }
 
-    public sealed record Withdrawn : RefundStep;
+    public sealed record Resolved : RefundStep;
 }

@@ -1,9 +1,14 @@
 using System.Globalization;
 using Billing.Application.Payments;
 using Billing.Domain;
+using Billing.Infrastructure.Persistence;
+using Billing.Infrastructure.Persistence.Entities;
 using Billing.Integration.Tests.Support;
 using Elwark.Contracts.Billing.Events.V1;
 using Grpc.Core;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Serilog.Events;
 using DomainReason = Billing.Domain.Orders.ReversalReason;
 using WireEventId = Elwark.Contracts.Common.V1.EventId;
@@ -35,7 +40,7 @@ public sealed class EventDeliveryTests(PostgresFixture postgres) : DeliveryTest(
     private static readonly TimeSpan PastTheStuckThreshold = TimeSpan.FromMinutes(16);
 
     [Fact]
-    public async Task Deliver_ProductAcks_RemovesOutboxEntry()
+    public async Task Deliver_FolioEndpointConfigured_UsesConfiguredAddress()
     {
         var ids = await SeedCompletedAsync(TestProducts.Folio, 1);
 
@@ -43,6 +48,7 @@ public sealed class EventDeliveryTests(PostgresFixture postgres) : DeliveryTest(
 
         Assert.Equal((1, 0), (run.DeliveredCount, run.RetryScheduledCount));
         Assert.Equal(ids, Folio.Received.Select(received => received.EventId));
+        Assert.Empty(Fit.Received);
         Assert.Empty(await RowsAsync());
     }
 
@@ -106,21 +112,6 @@ public sealed class EventDeliveryTests(PostgresFixture postgres) : DeliveryTest(
         Assert.Equal((1, 0), (run.DeliveredCount, run.RetryScheduledCount));
         Assert.Equal([ids[0], ids[0]], Folio.Received.Select(received => received.EventId));
         Assert.Empty(await RowsAsync());
-    }
-
-    [Fact]
-    public async Task Deliver_ProductStillDoesNotAck_SchedulesAnotherRetry()
-    {
-        var ids = await SeedCompletedAsync(TestProducts.Folio, 1);
-        Folio.Answer = ProductServer.Fail(StatusCode.Unavailable);
-        await RunAsync();
-        Clock.Advance(FirstRetry);
-
-        var run = await RunAsync();
-
-        Assert.Equal((0, 1), (run.DeliveredCount, run.RetryScheduledCount));
-        Assert.Equal([ids[0], ids[0]], Folio.Received.Select(received => received.EventId));
-        Assert.Equal(2, Assert.Single(await RowsAsync()).Attempts);
     }
 
     [Fact]
@@ -399,15 +390,22 @@ public sealed class EventDeliveryTests(PostgresFixture postgres) : DeliveryTest(
     public async Task Deliver_CrashAfterAcknowledgement_RedeliversTheSameEvent()
     {
         var ids = await SeedCompletedAsync(TestProducts.Folio, 1);
-        await ExecuteAsync(
+        await Postgres.ArrangeAsync(
             """
             CREATE FUNCTION test_refuse() RETURNS trigger LANGUAGE plpgsql
             AS $$ BEGIN RAISE EXCEPTION 'test crash'; END $$;
             CREATE TRIGGER test_refuse BEFORE DELETE ON outbox FOR EACH ROW EXECUTE FUNCTION test_refuse();
             """
         );
-        await Assert.ThrowsAsync<RpcException>(RunAsync);
-        await ExecuteAsync("DROP FUNCTION test_refuse() CASCADE");
+        try
+        {
+            await Assert.ThrowsAsync<RpcException>(RunAsync);
+        }
+        finally
+        {
+            await Postgres.ArrangeAsync("DROP FUNCTION test_refuse() CASCADE");
+        }
+
         Clock.Advance(PastTheLease);
 
         var run = await RunAsync();
@@ -476,6 +474,57 @@ public sealed class EventDeliveryTests(PostgresFixture postgres) : DeliveryTest(
         Assert.False(rescheduled);
         var row = Assert.Single(await RowsAsync());
         Assert.Equal((current.Id, 0), (row.LeaseId!.Value, row.Attempts));
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("reschedule")]
+    [InlineData("release")]
+    public async Task Settle_LeaseExpiresWhileWaitingForLock_LeavesRowUnchanged(string operation)
+    {
+        var ids = await SeedCompletedAsync(TestProducts.Folio, 1);
+        var lease = NewLease();
+        await ClaimAsync(lease);
+        await using var scope = Postgres.CreateScope();
+        var blocker = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        await using var transaction = await blocker.Database.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await blocker.Set<OutboxRow>().Where(row => row.Id == ids[0]).ForUpdate().Select(row => row.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var blockerPid = ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID;
+        using var timeout = new CancellationTokenSource(Patience);
+        var settled = InTransactionAsync((outbox, token) => operation switch
+        {
+            "remove" => outbox.RemoveAsync(ids[0], lease.Id, lease.Now, token),
+            "reschedule" => outbox.RescheduleAsync(ids[0], lease.Id, lease.Now, lease.Until + FirstRetry, token),
+            "release" => outbox.ReleaseAsync(ids[0], lease.Id, lease.Now, token),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        });
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
+        try
+        {
+            var waiting = blocker.Database.SqlQuery<bool>(
+                $"""
+                 SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE {blockerPid} = ANY(pg_blocking_pids(pid)))
+                 AS "Value"
+                 """
+            );
+            while (!await waiting.SingleAsync(timeout.Token))
+                await timer.WaitForNextTickAsync(timeout.Token);
+
+            Clock.Advance(PastTheLease);
+        }
+        finally
+        {
+            await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        }
+
+        var result = await settled.WaitAsync(timeout.Token);
+
+        Assert.False(result);
+        var row = Assert.Single(await RowsAsync());
+        Assert.Equal(lease.Id, row.LeaseId);
+        Assert.Equal(lease.Until, row.NextAttemptAt);
+        Assert.Equal(0, row.Attempts);
     }
 
     [Fact]

@@ -40,15 +40,24 @@ internal sealed partial class ProviderEventProcessor(
     public async Task<Result<Unit>> AcceptAsync(
         ProviderId provider,
         PaymentNotification notification,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool requireActiveCheckout = false
     )
     {
         var stored = await unitOfWork.ExecuteAsync(
-            token => StoreAsync(provider, notification, token),
+            token => StoreAsync(provider, notification, requireActiveCheckout, token),
             cancellationToken
         );
-        if (stored is TransactionOutcome<EventId?>.Conflicted)
+        if (stored is TransactionOutcome<Admission>.Committed { Value: Admission.Refused })
+            return new Failure.CheckoutActionRefused();
+        if (stored is TransactionOutcome<Admission>.Conflicted)
             return new Failure.ConcurrentUpdate();
+        if (stored is TransactionOutcome<Admission>.Committed { Value: Admission.Conflict conflict })
+        {
+            LogSetAside(provider, conflict.Id, ReviewReason.ProviderOrderConflict);
+
+            return new Success<Unit>(Unit.Value);
+        }
 
         await AttemptAsync(provider, notification.EventId, cancellationToken);
 
@@ -98,26 +107,75 @@ internal sealed partial class ProviderEventProcessor(
             LogExpired(id, ReviewReason.PaymentNotReceived);
     }
 
-    private async Task<EventId?> StoreAsync(
+    private closed record Admission
+    {
+        public sealed record Accepted : Admission;
+
+        public sealed record Refused : Admission;
+
+        public sealed record Conflict(EventId Id) : Admission
+        {
+            public static Conflict Create(EventId id) => new(id);
+        }
+    }
+
+    private async Task<Admission> StoreAsync(
         ProviderId provider,
         PaymentNotification notification,
+        bool requireActiveCheckout,
         CancellationToken cancellationToken
     )
     {
-        if (await events.ExistsAsync(provider, notification.EventId, cancellationToken))
-            return null;
+        if (!requireActiveCheckout && await events.ExistsAsync(provider, notification.EventId, cancellationToken))
+            return new Admission.Accepted();
 
-        if (notification is PaymentNotification.Reversed)
+        var linked = notification switch
+        {
+            PaymentNotification.Paid paid => paid.CheckoutId,
+            PaymentNotification.Declined declined => declined.CheckoutId,
+            PaymentNotification.Reversed reversed => reversed.CheckoutId
+        };
+        var owner = linked is { } checkoutId ? await checkouts.FindOwnerAsync(checkoutId, cancellationToken) : null;
+        if (owner is { } account)
+        {
+            var active = await checkouts.LockActiveAccountAsync(account, cancellationToken);
+            if (requireActiveCheckout && !active)
+                return new Admission.Refused();
+        }
+        else if (requireActiveCheckout)
+            return new Admission.Refused();
+
+        if (notification is PaymentNotification.Reversed reversal)
+        {
             await orders.LockAsync(provider, notification.OrderId, cancellationToken);
+            if (reversal.CheckoutId is { } associated)
+            {
+                var linkedOrders = await orders.LoadLinkedAsync(provider, associated, cancellationToken);
+                if (requireActiveCheckout && !linkedOrders.Any(order => order.ProviderOrderId == reversal.OrderId
+                    && order.Status == OrderStatus.Paid && order.RefundCheckStatus == RefundCheckStatus.None))
+                    return new Admission.Refused();
+            }
+        }
+
+        await events.LockEventAsync(provider, notification.EventId, cancellationToken);
+        if (await events.ExistsAsync(provider, notification.EventId, cancellationToken))
+            return new Admission.Accepted();
 
         var now = clock.UtcNow;
         var id = new EventId(clock.NewGuid());
+        if (await events.IsRejectionAsync(provider, notification.EventId, cancellationToken))
+        {
+            events.AddConflict(id, provider, notification, now);
+
+            return Admission.Conflict.Create(id);
+        }
+
         events.Add(id, provider, notification, now);
 
-        return id;
+        return new Admission.Accepted();
     }
 
-    private async Task AttemptAsync(
+    internal async Task<ProcessingOutcome?> AttemptAsync(
         ProviderId provider,
         ProviderEventId eventId,
         CancellationToken cancellationToken
@@ -131,15 +189,19 @@ internal sealed partial class ProviderEventProcessor(
                 cancellationToken
             );
             if (claimed is not TransactionOutcome<ClaimedProviderEvents>.Committed committed)
-                return;
+                return null;
 
             ReportUnreadable(committed.Value.Unreadable);
-            foreach (var claim in committed.Value.Readable)
-                await ProcessAsync(claim, lease.Id, cancellationToken);
+            var claim = committed.Value.Readable.SingleOrDefault();
+            var outcome = claim is null ? null : await ProcessAsync(claim, lease.Id, cancellationToken);
+
+            return outcome;
         }
         catch (Exception exception)
         {
             LogPostponed(provider, exception.GetType().Name);
+
+            return null;
         }
     }
 
@@ -230,6 +292,13 @@ internal sealed partial class ProviderEventProcessor(
         if (outcome is TransactionOutcome<SettlementStep>.Committed)
             return new ProcessingOutcome.Settled();
 
+        if (outcome is TransactionOutcome<SettlementStep>.Refused { Value: SettlementStep.OrderAppeared })
+        {
+            var retry = await RetryAsync(claim, lease, cancellationToken);
+
+            return retry;
+        }
+
         if (outcome is TransactionOutcome<SettlementStep>.Refused)
             return new ProcessingOutcome.Released();
 
@@ -261,6 +330,15 @@ internal sealed partial class ProviderEventProcessor(
         var checkout = await checkouts.LoadAsync(id, cancellationToken);
         if (checkout is null)
         {
+            var order = await orders.LoadAsync(payment.ProviderId, payment.OrderId, cancellationToken);
+            if (order is { Status: OrderStatus.Paid or OrderStatus.Reversed } && order.CheckoutId == id
+                && order.Price == payment.Amount && order.ProviderItem == payment.Item)
+            {
+                var repeated = await ResolveAsync(claim, lease, new EventResolution.Processed(), cancellationToken);
+
+                return repeated;
+            }
+
             var aside = await SetAsideAsync(claim, lease, ReviewReason.UnknownCheckout, cancellationToken);
 
             return aside;
@@ -342,7 +420,17 @@ internal sealed partial class ProviderEventProcessor(
         CancellationToken cancellationToken
     )
     {
-        var order = await OpenOrderAsync(claim, checkout, cancellationToken);
+        var accountActive = await checkouts.LockActiveAccountAsync(checkout.AccountId, cancellationToken);
+        await orders.LockAsync(claim.ProviderId, claim.Notification.OrderId, cancellationToken);
+        var current = await checkouts.LoadAsync(checkout.Id, cancellationToken);
+        if (current is null)
+        {
+            var missing = await SetAsideAsync(claim, lease, ReviewReason.UnknownCheckout, cancellationToken);
+
+            return missing;
+        }
+
+        var order = await OpenOrderAsync(claim, current, cancellationToken);
         if (order.CheckoutId != checkout.Id)
         {
             var aside = await SetAsideAsync(claim, lease, ReviewReason.ProviderOrderConflict, cancellationToken);
@@ -353,9 +441,9 @@ internal sealed partial class ProviderEventProcessor(
         var now = clock.UtcNow;
         var reversals = await MatchReversalsAsync(claim.ProviderId, order, now, cancellationToken);
         if (reversals.IsEmpty)
-            order.Pay(now);
+            order.Pay(now, accountActive);
         else
-            await ApplyReversalsAsync(order, reversals, now, cancellationToken);
+            await ApplyReversalsAsync(order, reversals, now, accountActive, cancellationToken);
 
         var resolved = await ResolveAsync(claim, lease, new EventResolution.Processed(), cancellationToken);
 
@@ -369,7 +457,17 @@ internal sealed partial class ProviderEventProcessor(
         CancellationToken cancellationToken
     )
     {
-        var order = await OpenOrderAsync(claim, checkout, cancellationToken);
+        var accountActive = await checkouts.LockActiveAccountAsync(checkout.AccountId, cancellationToken);
+        await orders.LockAsync(claim.ProviderId, claim.Notification.OrderId, cancellationToken);
+        var current = await checkouts.LoadAsync(checkout.Id, cancellationToken);
+        if (current is null)
+        {
+            var missing = await SetAsideAsync(claim, lease, ReviewReason.UnknownCheckout, cancellationToken);
+
+            return missing;
+        }
+
+        var order = await OpenOrderAsync(claim, current, cancellationToken);
         if (order.CheckoutId != checkout.Id)
         {
             var aside = await SetAsideAsync(claim, lease, ReviewReason.ProviderOrderConflict, cancellationToken);
@@ -381,7 +479,7 @@ internal sealed partial class ProviderEventProcessor(
         order.Decline(now);
         var reversals = await MatchReversalsAsync(claim.ProviderId, order, now, cancellationToken);
         if (reversals.IsNotEmpty)
-            await ApplyReversalsAsync(order, reversals, now, cancellationToken);
+            await ApplyReversalsAsync(order, reversals, now, accountActive, cancellationToken);
 
         var resolved = await ResolveAsync(claim, lease, new EventResolution.Processed(), cancellationToken);
 
@@ -403,6 +501,10 @@ internal sealed partial class ProviderEventProcessor(
             .Except(elsewhere)
             .Where(reversal => reversal.Notification.Amount != order.Price)
             .ToArray();
+        if (elsewhere.IsNotEmpty)
+            order.ReviewRefund(RefundReviewReason.PaymentMismatch, now);
+        if (ofAnotherAmount.IsNotEmpty)
+            order.ReviewRefund(RefundReviewReason.AmountMismatch, now);
         await SetReversalsAsideAsync(provider, elsewhere, ReviewReason.ProviderOrderConflict, now, cancellationToken);
         await SetReversalsAsideAsync(provider, ofAnotherAmount, ReviewReason.QuoteMismatch, now, cancellationToken);
 
@@ -436,11 +538,27 @@ internal sealed partial class ProviderEventProcessor(
         Order order,
         IReadOnlyList<RecordedReversal> reversals,
         DateTimeOffset now,
+        bool notifyProduct,
         CancellationToken cancellationToken
     )
     {
-        order.Reverse(order.Price, reversals[0].Notification.Reason, now);
+        var reason = order.ReversalReason ?? reversals[0].Notification.Reason;
+        var conflicting = reversals.Where(row => row.Notification.Reason != reason).ToArray();
+        if (conflicting.IsNotEmpty)
+        {
+            order.ReviewRefund(RefundReviewReason.ConflictingReversal, now);
+            await SetReversalsAsideAsync(order.ProviderId, conflicting, ReviewReason.ProviderOrderConflict, now, cancellationToken);
+        }
+
+        var sequences = reversals.Where(row => row.Notification.Reason == reason && row.Notification.RefundSequence is not null)
+            .Select(row => row.Notification.RefundSequence)
+            .Distinct()
+            .ToArray();
+        if (sequences.Length > 1)
+            order.ReviewRefund(RefundReviewReason.ConflictingReversal, now);
+        order.Reverse(order.Price, reason, now, notifyProduct, sequences.FirstOrDefault());
         var ids = reversals
+            .Where(reversal => reversal.Notification.Reason == reason)
             .Select(reversal => reversal.Id)
             .ToArray();
         await events.ResolveReversalsAsync(ids, new EventResolution.Processed(), now, cancellationToken);
@@ -453,7 +571,6 @@ internal sealed partial class ProviderEventProcessor(
     )
     {
         var orderId = claim.Notification.OrderId;
-        await orders.LockAsync(claim.ProviderId, orderId, cancellationToken);
         var existing = await orders.LoadAsync(claim.ProviderId, orderId, cancellationToken);
         if (existing is not null)
             return existing;
@@ -488,10 +605,25 @@ internal sealed partial class ProviderEventProcessor(
         CancellationToken cancellationToken
     )
     {
+        var owner = await orders.FindBuyerAsync(claim.ProviderId, reversed.OrderId, cancellationToken);
+        var active = owner is not { } account || await checkouts.LockActiveAccountAsync(account, cancellationToken);
         await orders.LockAsync(claim.ProviderId, reversed.OrderId, cancellationToken);
         var order = await orders.LoadAsync(claim.ProviderId, reversed.OrderId, cancellationToken);
         if (order is null)
         {
+            if (reversed.CheckoutId is { } associated)
+            {
+                var linkedOrders = await orders.LoadLinkedAsync(claim.ProviderId, associated, cancellationToken);
+                var paid = linkedOrders.FirstOrDefault(row => row.Status is OrderStatus.Paid or OrderStatus.Reversed);
+                if (paid is not null)
+                {
+                    paid.ReviewRefund(RefundReviewReason.PaymentMismatch, clock.UtcNow);
+                    var mismatch = await SetAsideAsync(claim, lease, ReviewReason.ProviderOrderConflict, cancellationToken);
+
+                    return mismatch;
+                }
+            }
+
             LogHeld(claim.ProviderId, claim.Id);
 
             var resolved = await ResolveAsync(claim, lease, new EventResolution.Held(), cancellationToken);
@@ -499,18 +631,25 @@ internal sealed partial class ProviderEventProcessor(
             return resolved;
         }
 
+        if (order.AccountId is { } current && owner != current)
+            return TransactionStep<SettlementStep>.RollbackStep.Create(new SettlementStep.OrderAppeared());
+
         if (reversed.CheckoutId is { } linked && linked != order.CheckoutId)
         {
+            order.ReviewRefund(RefundReviewReason.PaymentMismatch, clock.UtcNow);
             var aside = await SetAsideAsync(claim, lease, ReviewReason.ProviderOrderConflict, cancellationToken);
 
             return aside;
         }
 
-        var reversal = order.Reverse(reversed.Amount, reversed.Reason, clock.UtcNow);
+        var sequence = reversed.RefundSequence ?? await events.FindRefundSequenceAsync(claim.Id, cancellationToken);
+        var reversal = order.Reverse(reversed.Amount, reversed.Reason, clock.UtcNow, active, sequence);
         var step = reversal switch
         {
             OrderReversalResult.Applied or OrderReversalResult.AlreadyReversed =>
                 await ResolveAsync(claim, lease, new EventResolution.Processed(), cancellationToken),
+            OrderReversalResult.ConflictingReversal =>
+                await SetAsideAsync(claim, lease, ReviewReason.ProviderOrderConflict, cancellationToken),
             OrderReversalResult.AmountMismatch =>
                 await SetAsideAsync(claim, lease, ReviewReason.QuoteMismatch, cancellationToken)
         };

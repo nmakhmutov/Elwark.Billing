@@ -24,6 +24,7 @@ internal sealed class ProviderEventConfiguration : IEntityTypeConfiguration<Prov
         builder.Property(x => x.Kind).IsRequired(true);
         builder.Property(x => x.ProviderOrderId).IsRequired(true);
         builder.Property(x => x.CheckoutId).IsRequired(false);
+        builder.Property(x => x.RefundSequence).IsRequired(false);
         builder.Property(x => x.ProviderItem).IsRequired(false);
         builder.Property(x => x.AmountMinor).IsRequired(true);
         builder.Property(x => x.Currency).IsRequired(true);
@@ -35,6 +36,7 @@ internal sealed class ProviderEventConfiguration : IEntityTypeConfiguration<Prov
         builder.Property(x => x.NextAttemptAt).IsRequired(false);
         builder.Property(x => x.LeaseId).IsRequired(false);
 
+        builder.HasIndex(x => x.CheckoutId);
         builder.HasIndex(x => new { x.ProviderId, x.ProviderEventId })
             .IsUnique();
         builder.HasIndex(x => new { x.ProviderId, x.ProviderOrderId });

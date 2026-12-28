@@ -1,4 +1,5 @@
 using Billing.Application.Payments;
+using Billing.Domain.Extensions;
 using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Entities;
@@ -35,6 +36,23 @@ public sealed class ReviewEventRetryTests(PostgresFixture postgres) : ReviewEven
         Assert.Equal(0, queued.Attempts);
         Assert.Equal(Clock.GetUtcNow(), queued.NextAttemptAt);
         Assert.Null(queued.LeaseId);
+    }
+
+    [Fact]
+    public async Task RetryReviewEvent_OrderConflictWithoutRejection_ReturnsToQueue()
+    {
+        var other = await OpenAsync("request-other");
+        var checkout = await OpenAsync();
+        await DeliverAsync(Paid(checkout));
+        await DeliverAsync(Refunded(other));
+        var conflict = await EventAsync("refunded-1");
+        Assert.Equal(ReviewReason.ProviderOrderConflict, conflict.ReviewReason);
+
+        await RetryAsync(conflict);
+
+        var queued = await EventAsync("refunded-1");
+        Assert.Equal(ProviderEventStatus.Pending, queued.Status);
+        Assert.Null(queued.ReviewReason);
     }
 
     [Fact]
@@ -136,6 +154,44 @@ public sealed class ReviewEventRetryTests(PostgresFixture postgres) : ReviewEven
         await ProcessAsync();
 
         Assert.Equal(ReviewReason.Unreadable, Assert.Single(await ReasonsAsync()));
+    }
+
+    [Fact]
+    public async Task RetryReviewEvent_ConfirmationExpiresWaitingForEventLock_DeniesWithoutChangingEvent()
+    {
+        var row = await UnknownCheckoutAsync();
+        await using var blocker = await HoldEventAsync(row.Id);
+        var rejected = RefusalAsync(Retry(row));
+        await Postgres.WaitUntilBlockedAsync(1);
+        Clock.Advance(TimeSpan.FromSeconds(121));
+        await blocker.CommitAsync();
+
+        var error = await rejected;
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        Assert.Equal("WRITE_OPERATOR_DENIED", DetailOf(error).Code);
+        await AssertStillInReviewAsync(row);
+    }
+
+    [Fact]
+    public async Task RetryReviewEvent_TokenExpiresWaitingForEventLock_DeniesWithoutChangingEvent()
+    {
+        Clock.SetUtcNow(TimeProvider.System.UtcNow);
+        var row = await UnknownCheckoutAsync();
+        var token = TestTokens.Staff(verifiedAt: Clock.UtcNow);
+        token.Expires = Clock.UtcNow.AddMinutes(1).UtcDateTime;
+        await using var blocker = await HoldEventAsync(row.Id);
+        var rejected = Assert.ThrowsAsync<RpcException>(() =>
+            Operations.RetryReviewEventAsync(Retry(row), Host.Call(token)).ResponseAsync);
+        await Postgres.WaitUntilBlockedAsync(1);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        await blocker.CommitAsync();
+
+        var error = await rejected;
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        Assert.Equal("WRITE_OPERATOR_DENIED", DetailOf(error).Code);
+        await AssertStillInReviewAsync(row);
     }
 
     [Fact]
@@ -326,6 +382,20 @@ public sealed class ReviewEventRetryTests(PostgresFixture postgres) : ReviewEven
 
         Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
         Assert.Equal("updated_at", Assert.Single(DetailOf(error).Violations).Field);
+    }
+
+    private async Task AssertStillInReviewAsync(ProviderEventRow original)
+    {
+        var current = Assert.Single(await EventsAsync());
+        Assert.Equal(ProviderEventStatus.Review, current.Status);
+        Assert.Equal(original.ReviewReason, current.ReviewReason);
+        Assert.Equal(original.ProcessedAt, current.ProcessedAt);
+        Assert.Equal(original.Attempts, current.Attempts);
+        Assert.Equal(original.NextAttemptAt, current.NextAttemptAt);
+        Assert.DoesNotContain(
+            Host.Log.Events,
+            entry => entry.RenderMessage().Contains(RetryMessage, StringComparison.Ordinal)
+        );
     }
 
     private async Task<ProviderEventRow> ExhaustedPaymentAsync()

@@ -19,12 +19,32 @@ public sealed class OrderTests
     );
 
     [Fact]
-    public void Open_Checkout_IsPendingWithItsQuote()
+    public void DetachBuyer_PendingRefund_PreservesBuyerAndFinancialSnapshot()
     {
-        var status = _order.Status;
+        _order.Pay(Now);
+        _order.RequestRefund(Later);
 
-        Assert.Equal(OrderStatus.Pending, status);
+        Assert.Throws<OrderException>(() => _order.DetachBuyer(Later));
+
+        Assert.Equal(new AccountId(42), _order.AccountId);
         Assert.Equal(Price, _order.Price);
+        Assert.Equal(Later, _order.RefundRequestedAt);
+    }
+
+    [Fact]
+    public void DetachBuyer_SettledOrder_RepeatedUnlinkAndReversalDoNotEmitPurchaseEvents()
+    {
+        _order.Pay(Now);
+        _order.DequeueEvents();
+        _order.DetachBuyer(Later);
+        _order.DetachBuyer(Later.AddHours(1));
+
+        _order.Reverse(Price, ReversalReason.Chargeback, Later);
+
+        Assert.Null(_order.AccountId);
+        Assert.Equal(SkuAttributes.None, _order.Attributes);
+        Assert.Equal(Now, _order.PurchasedAt);
+        Assert.Equal(ReversalReason.Chargeback, _order.ReversalReason);
         Assert.Empty(_order.DomainEvents);
     }
 
@@ -159,7 +179,7 @@ public sealed class OrderTests
 
         var result = _order.Reverse(Price, ReversalReason.Chargeback, Later);
 
-        Assert.IsType<OrderReversalResult.AlreadyReversed>(result);
+        Assert.IsType<OrderReversalResult.ConflictingReversal>(result);
         Assert.Equal(ReversalReason.Refund, _order.ReversalReason);
         Assert.Equal(Now, _order.UpdatedAt);
     }
@@ -184,23 +204,55 @@ public sealed class OrderTests
         Assert.Throws<OrderException>(reverse);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void RequestRefund_PaidOrder_RecordsTheTime(bool repeatable)
+    [Fact]
+    public void DeferRefundCheck_ClockMovedBackwards_IncreasesStoredVersion()
+    {
+        _order.Pay(Now);
+        _order.RequestRefund(Later);
+        var version = _order.UpdatedAt;
+
+        _order.DeferRefundCheck(Now);
+
+        Assert.Equal(version.AddTicks(TimeSpan.TicksPerMicrosecond), _order.UpdatedAt);
+        Assert.Equal(Later, _order.RefundRequestedAt);
+        Assert.Equal(Later.AddMinutes(1), _order.NextRefundCheckAt);
+    }
+
+    [Fact]
+    public void TryClaimRequestedCheck_ActiveLease_RejectsSecondClaimWithoutChange()
+    {
+        _order.Pay(Now);
+        _order.RequestRefund(Now);
+        ManualRefundReason.TryCreate("Approved", out var reason);
+        var sequence = _order.RecordManualRefund(new AccountId(11), reason!, Now);
+        var lease = new LeaseId(Guid.CreateVersion7());
+        Assert.True(_order.TryClaimRequestedCheck(sequence, lease, Now, Later));
+        var version = _order.UpdatedAt;
+
+        var claimed = _order.TryClaimRequestedCheck(sequence, new LeaseId(Guid.CreateVersion7()), Now, Later);
+
+        Assert.False(claimed);
+        Assert.Equal(version, _order.UpdatedAt);
+        Assert.True(_order.OwnsRefundCheck(sequence, lease, Now));
+        Assert.False(_order.OwnsRefundCheck(sequence, lease, Later));
+    }
+
+    [Fact]
+    public void RequestRefund_PaidOrder_ArmsFirstCheckBeforeProviderCall()
     {
         _order.Pay(Now);
 
-        var result = _order.RequestRefund(repeatable, Later);
+        var result = _order.RequestRefund(Later);
 
         Assert.IsType<OrderRefundResult.Requested>(result);
         Assert.Equal(Later, _order.RefundRequestedAt);
+        Assert.Equal(Later.AddMinutes(1), _order.NextRefundCheckAt);
     }
 
     [Fact]
     public void RequestRefund_PendingOrder_ReturnsNotPaid()
     {
-        var result = _order.RequestRefund(true, Now);
+        var result = _order.RequestRefund(Now);
 
         Assert.IsType<OrderRefundResult.NotPaid>(result);
         Assert.Null(_order.RefundRequestedAt);
@@ -211,69 +263,40 @@ public sealed class OrderTests
     {
         _order.Reverse(Price, ReversalReason.Refund, Now);
 
-        var result = _order.RequestRefund(true, Later);
+        var result = _order.RequestRefund(Later);
 
         Assert.IsType<OrderRefundResult.AlreadyReversed>(result);
         Assert.Null(_order.RefundRequestedAt);
     }
 
     [Fact]
-    public void RequestRefund_LongOutstandingAndNotRepeatable_ReturnsOutstanding()
+    public void RequestRefund_LongOutstanding_KeepsOriginalRequest()
     {
         _order.Pay(Now);
-        _order.RequestRefund(false, Now);
+        _order.RequestRefund(Now);
 
-        var result = _order.RequestRefund(false, Now + Order.RefundRepeatDelay);
+        var result = _order.RequestRefund(Now.AddDays(1));
 
         Assert.IsType<OrderRefundResult.Outstanding>(result);
         Assert.Equal(Now, _order.RefundRequestedAt);
     }
 
-    [Fact]
-    public void RequestRefund_RepeatableWithinTheDelay_ReturnsOutstanding()
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(5, 15)]
+    [InlineData(15, 60)]
+    [InlineData(60, 420)]
+    [InlineData(420, 780)]
+    [InlineData(1440, 1500)]
+    public void DeferRefundCheck_AbsoluteSchedule_SkipsMissedIntervals(int elapsed, int expected)
     {
         _order.Pay(Now);
-        _order.RequestRefund(true, Now);
+        _order.RequestRefund(Now);
 
-        var result = _order.RequestRefund(true, Now + Order.RefundRepeatDelay - TimeSpan.FromSeconds(1));
+        _order.DeferRefundCheck(Now.AddMinutes(elapsed));
 
-        Assert.IsType<OrderRefundResult.Outstanding>(result);
+        Assert.Equal(Now.AddMinutes(expected), _order.NextRefundCheckAt);
         Assert.Equal(Now, _order.RefundRequestedAt);
-    }
-
-    [Fact]
-    public void RequestRefund_RepeatableAfterTheDelay_RecordsTheNewTime()
-    {
-        _order.Pay(Now);
-        _order.RequestRefund(true, Now);
-
-        var result = _order.RequestRefund(true, Now + Order.RefundRepeatDelay);
-
-        Assert.IsType<OrderRefundResult.Requested>(result);
-        Assert.Equal(Now + Order.RefundRepeatDelay, _order.RefundRequestedAt);
-    }
-
-    [Fact]
-    public void WithdrawRefund_Requested_ClearsTheTime()
-    {
-        _order.Pay(Now);
-        _order.RequestRefund(false, Now);
-
-        var result = _order.WithdrawRefund(Later);
-
-        Assert.IsType<OrderRefundWithdrawalResult.Withdrawn>(result);
-        Assert.Null(_order.RefundRequestedAt);
-    }
-
-    [Fact]
-    public void WithdrawRefund_NothingRequested_ChangesNothing()
-    {
-        _order.Pay(Now);
-
-        var result = _order.WithdrawRefund(Later);
-
-        Assert.IsType<OrderRefundWithdrawalResult.NotRequested>(result);
-        Assert.Equal(Now, _order.UpdatedAt);
     }
 
     private static Checkout Checkout() =>

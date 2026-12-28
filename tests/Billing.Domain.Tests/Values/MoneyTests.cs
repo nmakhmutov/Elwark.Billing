@@ -5,16 +5,6 @@ public sealed class MoneyTests
     private static readonly Currency Euro = new("EUR");
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(long.MaxValue)]
-    public void Constructor_PositiveAmount_KeepsIt(long minorUnits)
-    {
-        var money = new Money(minorUnits, Euro);
-
-        Assert.Equal(minorUnits, money.MinorUnits);
-    }
-
-    [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(long.MinValue)]

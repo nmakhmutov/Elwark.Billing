@@ -122,16 +122,43 @@ public sealed class ProviderEventProcessingTests(PostgresFixture postgres) : Pay
     }
 
     [Fact]
-    public async Task Process_SecondReversal_WritesPurchaseReversedOnce()
+    public async Task Process_ChargebackAfterRefund_ReviewsConflictAndPreservesFirstReversal()
     {
         var checkout = await OpenAsync();
         await DeliverAsync(Paid(checkout));
         await DeliverAsync(Refunded(checkout));
+        var first = Assert.Single(await OrdersAsync());
 
         await DeliverAsync(Event("chargeback", checkout, "chargeback-1"));
 
+        var order = Assert.Single(await OrdersAsync());
+        Assert.Equal(OrderStatus.Reversed, order.Status);
+        Assert.Equal(ReversalReason.Refund, order.ReversalReason);
+        Assert.Equal(first.ReversedAt, order.ReversedAt);
         Assert.Equal(["purchase_completed", "purchase_reversed"], await OutboxAsync());
-        Assert.Equal(ProviderEventStatus.Processed, (await EventAsync("chargeback-1")).Status);
+        var conflict = await EventAsync("chargeback-1");
+        Assert.Equal(ProviderEventStatus.Review, conflict.Status);
+        Assert.Equal(ReviewReason.ProviderOrderConflict, conflict.ReviewReason);
+    }
+
+    [Fact]
+    public async Task Process_RepeatedRefund_ProcessesDuplicatesWithoutAnotherReversal()
+    {
+        var checkout = await OpenAsync();
+        await DeliverAsync(Paid(checkout));
+        await DeliverAsync(Refunded(checkout));
+        var first = Assert.Single(await OrdersAsync());
+
+        await DeliverAsync(Refunded(checkout));
+        await DeliverAsync(Refunded(checkout, "refunded-2"));
+
+        var order = Assert.Single(await OrdersAsync());
+        Assert.Equal(OrderStatus.Reversed, order.Status);
+        Assert.Equal(ReversalReason.Refund, order.ReversalReason);
+        Assert.Equal(first.ReversedAt, order.ReversedAt);
+        Assert.Equal(ProviderEventStatus.Processed, (await EventAsync("refunded-1")).Status);
+        Assert.Equal(ProviderEventStatus.Processed, (await EventAsync("refunded-2")).Status);
+        Assert.Equal(["purchase_completed", "purchase_reversed"], await OutboxAsync());
     }
 
     [Fact]

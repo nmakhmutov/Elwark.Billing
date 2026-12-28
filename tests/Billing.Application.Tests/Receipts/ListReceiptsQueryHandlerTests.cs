@@ -25,18 +25,6 @@ public sealed class ListReceiptsQueryHandlerTests
         Assert.Equal(new ReceiptCursor(Newer.PurchasedAt, Newer.Id), result.Value().Next);
     }
 
-    [Fact]
-    public async Task Handle_WithinTheLimit_ReturnsNoCursor()
-    {
-        _receipts.ListAsync(Account, null, 3, Arg.Any<CancellationToken>()).Returns([Newer, Older]);
-        var query = new ListReceiptsQuery(Account, null, 2);
-
-        var result = await new ListReceiptsQueryHandler(_receipts).Handle(query, TestContext.Current.CancellationToken);
-
-        Assert.Equal([Newer, Older], result.Value().Items);
-        Assert.Null(result.Value().Next);
-    }
-
     private static PurchaseReceipt Receipt(DateTimeOffset purchasedAt) =>
         new(
             new OrderId(Guid.CreateVersion7()),

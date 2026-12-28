@@ -1,3 +1,4 @@
+using Billing.Application;
 using Billing.Application.Catalog;
 using Billing.Application.Catalog.SetOffer;
 using Elwark.Contracts.Billing.V1;
@@ -10,13 +11,18 @@ namespace Elwark.Contracts.Billing.Admin.V1;
 
 public sealed partial class AdminOffer
 {
-    internal SetOfferCommand ToCommand() =>
+    private const int MaximumProductIdLength = 128;
+
+    internal SetOfferCommand ToCommand(WriteOperator writeOperator) =>
         new(
             Billing.V1.SkuId.ToDomain(Sku),
-            Common.V1.ProductId.ToDomain(ProductId),
+            ProductId is { Value.Length: > MaximumProductIdLength }
+                ? throw "product_id".ToInvalidArgument()
+                : Common.V1.ProductId.ToDomain(ProductId),
             ToAttributes(),
             Active,
-            UpdatedAt.ToUpdatedAt()
+            UpdatedAt.ToUpdatedAt(),
+            writeOperator
         );
 
     private DomainAttributes ToAttributes()

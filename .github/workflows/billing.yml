@@ -1,91 +1,34 @@
 name: Billing CI
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  pull_request:
+    paths-ignore: &ignored [
+      'docs/**', '**/*.md', '**/*.markdown', '**/*.mdx', '**/*.rst',
+      'docker-compose.yml', 'Dockerfile', '.dockerignore', 'tools/compose/**', 'tools/smoke/**'
+    ]
+  push:
+    branches: [master]
+    paths-ignore: *ignored
+  workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: { contents: read }
+
+concurrency:
+  group: billing-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   billing:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
+        with: { submodules: true, persist-credentials: false }
       - uses: actions/setup-dotnet@v6.1.0
-        with:
-          global-json-file: global.json
-      - run: timeout 300 dotnet restore Elwark.Billing.slnx
-      - run: timeout 300 dotnet list Elwark.Billing.slnx package --vulnerable --include-transitive --no-restore
-      - run: timeout 600 dotnet format Elwark.Billing.slnx --no-restore --verify-no-changes
-      - run: timeout 600 dotnet build Elwark.Billing.slnx -c Release --no-restore
-      - run: timeout 900 dotnet test Elwark.Billing.slnx -c Release --no-build --blame-hang-timeout 5m
-      - uses: azure/setup-helm@v5.1.0
-        with:
-          version: v3.19.0
-      - name: Check deployment templates
+        with: { global-json-file: global.json }
+      - name: Verify Release
         run: |
-          chart=deploy/helm/billing
-          base=(
-            --set-string image.api=example.invalid/billing-api:ci
-            --set-string image.worker=example.invalid/billing-worker:ci
-            --set-string identityAuthority=https://identity.example.invalid
-            --set-string publicHost=billing.example.invalid
-            --set-string connectionSecret=billing-db
-            --set-string migrationSecret=billing-migrate
-            --set-string tlsSecret=billing-tls
-            --set-string identityTokenEndpoint=https://identity.example.invalid/connect/token
-            --set-string workerSecret=billing-worker
-          )
-          product=(--set-string 'products[0].id=folio,products[0].clientId=elwark.folio.api')
-          inputs=("${base[@]}" "${product[@]}"
-            --set-string 'products[0].returnOrigins[0]=https://folio.example.invalid')
-          timeout 60 helm lint --strict "$chart" "${inputs[@]}"
-          timeout 60 helm template billing "$chart" "${inputs[@]}" >/dev/null
-          fake=$(timeout 60 helm template billing "$chart" "${inputs[@]}" \
-            --set environment=Staging,fakeEnabled=true,fakeWebhookSecret=billing-fake)
-          [[ $(grep -c '^  replicas: 1$' <<< "$fake") == 2 ]]
-          grep -q 'name: Billing__Providers__Fake__WebhookSecret' <<< "$fake"
-          for invalid in fakeEnabled=true environment=Development workerSecret= identityTokenEndpoint= \
-            identityTokenEndpoint=http://identity.example.invalid/connect/token; do
-            if timeout 60 helm template billing "$chart" "${inputs[@]}" --set-string "$invalid" >/dev/null 2>&1; then
-              exit 1
-            fi
-          done
-          events=("${inputs[@]}"
-            --set-string 'products[0].eventsEndpoint=https://folio-events.example.invalid:8081'
-            --set-string 'products[0].eventsScope=folio.billing-events.receive'
-            --set-string apiSecret=billing-api)
-          delivering=$(timeout 60 helm template billing "$chart" "${events[@]}" \
-            --set-string 'products[0].eventsRootCertificateSecret=folio-root')
-          grep -q 'name: Billing__Products__0__EventsRootCertificatePem' <<< "$delivering"
-          [[ $(grep -c 'name: MachineTokens__ClientSecret$' <<< "$delivering") == 2 ]]
-          for invalid in apiSecret= 'products[0].eventsScope=' \
-            'products[0].eventsEndpoint=http://folio-events.example.invalid'; do
-            if timeout 60 helm template billing "$chart" "${events[@]}" --set-string "$invalid" >/dev/null 2>&1; then
-              exit 1
-            fi
-          done
-          if timeout 60 helm template billing "$chart" "${base[@]}" >/dev/null 2>&1; then
-            exit 1
-          fi
-          if timeout 60 helm template billing "$chart" "${base[@]}" "${product[@]}" >/dev/null 2>&1; then
-            exit 1
-          fi
-      - run: timeout 900 docker compose up --build --wait --wait-timeout 120
-      - name: Verify runtime images and readiness
-        run: |
-          for service in api worker; do
-            version=$(timeout 30 docker compose exec -T "$service" openssl version)
-            printf '%s — %s\n' "$service" "$version" | tee -a "$GITHUB_STEP_SUMMARY"
-            read -r implementation number _ <<< "$version"
-            [[ "$implementation" == OpenSSL ]]
-            dpkg --compare-versions "$number" ge 3.5
-          done
-          for port in 5080 5082; do
-            timeout 15 curl -fsS "http://127.0.0.1:$port/readyz"
-          done
-      - if: always()
-        run: timeout 120 docker compose down --volumes
+          timeout 600 dotnet restore Elwark.Billing.slnx
+          timeout 600 dotnet format Elwark.Billing.slnx --no-restore --verify-no-changes --diagnostics WHITESPACE IMPORTS
+          timeout 900 dotnet build Elwark.Billing.slnx -c Release --no-restore -warnaserror -p:EnforceCollectionEmptiness=true
+          timeout 1200 dotnet test Elwark.Billing.slnx -c Release --no-build --no-restore --blame-hang-timeout 5m

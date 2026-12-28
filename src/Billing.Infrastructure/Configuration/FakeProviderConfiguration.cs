@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Billing.Infrastructure.Configuration;
 
-internal static class FakeProviderConfiguration
+public static class FakeProviderConfiguration
 {
     private const string EnabledKey = "Billing:Providers:Fake:Enabled";
 

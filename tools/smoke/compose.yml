@@ -1,0 +1,36 @@
+services:
+  issuer:
+    image: node:24-bookworm-slim
+    command: ["node", "/issuer.mjs"]
+    volumes:
+      - ./tools/smoke/issuer.mjs:/issuer.mjs:ro
+      - ${BILLING_SMOKE_DIR}/issuer.crt:/tls/issuer.crt:ro
+      - ${BILLING_SMOKE_DIR}/issuer.key:/tls/issuer.key:ro
+    environment:
+      BILLING_WORKER_CLIENT_SECRET: ${BILLING_WORKER_CLIENT_SECRET}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('https').get('https://issuer:8443/.well-known/openid-configuration', {ca:require('fs').readFileSync('/tls/issuer.crt')}, r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    ports: !reset []
+    depends_on:
+      issuer:
+        condition: service_healthy
+    volumes:
+      - ${BILLING_SMOKE_DIR}/issuer.crt:/tls/issuer.crt:ro
+    environment:
+      Billing__Identity__Authority: https://issuer:8443/
+      SSL_CERT_FILE: /tls/issuer.crt
+
+  worker:
+    ports: !reset []
+    volumes:
+      - ${BILLING_SMOKE_DIR}/issuer.crt:/tls/issuer.crt:ro
+    environment:
+      MachineTokens__Endpoint: https://issuer:8443/connect/token
+      SSL_CERT_FILE: /tls/issuer.crt
+      Worker__ClearExpiredCheckoutUrlsInterval: 00:00:02
+      Worker__ProcessProviderEventsInterval: 00:00:02

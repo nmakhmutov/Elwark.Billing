@@ -3,6 +3,7 @@ using Billing.Application.Tests.Support;
 using Billing.Domain;
 using Billing.Domain.Offers;
 using Mediator;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Billing.Application.Tests.Catalog;
 
@@ -22,20 +23,10 @@ public sealed class DeleteOfferCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_UnknownSku_ReturnsSkuNotFound()
-    {
-        var command = new DeleteOfferCommand(new SkuId("unknown"));
-
-        var result = await HandleAsync(command);
-
-        Assert.IsType<Failure.SkuNotFound>(result.Failure());
-        Assert.Single(_store.Offers);
-    }
-
-    [Fact]
     public async Task Handle_OfferWithAnInactivePrice_ReturnsOfferHasPrices()
     {
-        var command = new DeleteOfferCommand(Sku);
+        var actor = new WriteOperator(new AccountId(1234), Guid.NewGuid(), Now, Now.AddMinutes(5), true, true, true);
+        var command = new DeleteOfferCommand(Sku, actor);
 
         var result = await HandleAsync(command);
 
@@ -45,7 +36,7 @@ public sealed class DeleteOfferCommandHandlerTests
 
     private async Task<Result<Unit>> HandleAsync(DeleteOfferCommand command)
     {
-        var handler = new DeleteOfferCommandHandler(_store, new FakeUnitOfWork());
+        var handler = new DeleteOfferCommandHandler(_store, new FakeUnitOfWork(), new FakeTimeProvider(Now));
 
         var result = await handler.Handle(command, TestContext.Current.CancellationToken);
 

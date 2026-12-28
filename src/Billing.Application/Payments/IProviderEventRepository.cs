@@ -6,6 +6,41 @@ public interface IProviderEventRepository
 {
     Task<bool> ExistsAsync(ProviderId provider, ProviderEventId eventId, CancellationToken cancellationToken);
 
+    Task<int?> FindRefundSequenceAsync(EventId id, CancellationToken cancellationToken);
+
+    Task LockEventAsync(ProviderId provider, ProviderEventId id, CancellationToken cancellationToken);
+
+    Task<RefundEventStage> StageRefundAsync(
+        ProviderId provider,
+        PaymentNotification.Reversed reversal,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    );
+
+    Task<bool> HasUnsettledReversalAsync(ProviderId provider, ProviderOrderId payment, CheckoutId checkout, CancellationToken cancellationToken);
+
+    Task<bool> IsRejectionAsync(ProviderId provider, ProviderEventId id, CancellationToken cancellationToken);
+
+    Task<bool> ConflictsWithRejectionAsync(EventId id, CancellationToken cancellationToken);
+
+    void AddConflict(EventId id, ProviderId provider, PaymentNotification notification, DateTimeOffset now);
+
+    Task<bool> IsConfirmationInUseAsync(
+        ProviderId provider,
+        ProviderEventId confirmationId,
+        OrderId order,
+        int sequence,
+        CancellationToken cancellationToken
+    );
+
+    Task<bool> HasOtherReversalAsync(
+        ProviderId provider,
+        ProviderOrderId payment,
+        CheckoutId checkout,
+        ProviderEventId except,
+        CancellationToken cancellationToken
+    );
+
     void Add(EventId id, ProviderId provider, PaymentNotification notification, DateTimeOffset now);
 
     Task<ClaimedProviderEvents> ClaimAsync(
@@ -32,6 +67,8 @@ public interface IProviderEventRepository
     Task RescheduleAsync(EventId id, LeaseId lease, DateTimeOffset nextAttemptAt, CancellationToken cancellationToken);
 
     Task<ProviderEventState?> FindStateAsync(EventId id, CancellationToken cancellationToken);
+
+    Task<ProviderEventState?> LockStateAsync(EventId id, CancellationToken cancellationToken);
 
     Task<bool> ReturnToQueueAsync(
         EventId id,
@@ -60,3 +97,5 @@ public interface IProviderEventRepository
         CancellationToken cancellationToken
     );
 }
+
+public enum RefundEventStage { Conflict, Queued, Processed }

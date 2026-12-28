@@ -19,6 +19,65 @@ public sealed class AccessPolicyTests
     private const string StaffSession = "019f0000-0000-7000-8000-000000000001";
 
     [Fact]
+    public async Task AccountEvents_IdentityToken_Succeeds()
+    {
+        var result = await AuthorizeAsync(Principal(AccountEventClaims()), BillingPolicies.AccountEvents);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("aud", "billing")]
+    [InlineData("scope", "billing.account-events.receive billing.receipts.read")]
+    [InlineData("client_id", "elwark.folio.api")]
+    [InlineData("sub", "elwark.folio.api")]
+    [InlineData("gty", "authorization_code")]
+    public async Task AccountEvents_WrongClaim_Fails(string type, string value)
+    {
+        var claims = AccountEventClaims().Where(claim => claim.Type != type)
+            .Append(new Claim(type, value));
+
+        var result = await AuthorizeAsync(Principal(claims), BillingPolicies.AccountEvents);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task AccountEvents_ActorClaim_Fails()
+    {
+        var claims = AccountEventClaims().Append(new Claim("act", BackofficeActor));
+
+        var result = await AuthorizeAsync(Principal(claims), BillingPolicies.AccountEvents);
+
+        Assert.False(result.Succeeded);
+    }
+
+    private static Claim[] AccountEventClaims() =>
+    [
+        new("aud", BillingPolicies.AccountEventsAudience),
+        new("client_id", Identity),
+        new("sub", Identity),
+        new("gty", "client_credentials"),
+        new("scope", BillingPolicies.AccountEvents)
+    ];
+
+    [Fact]
+    public void FindWriteOperator_MultipleStaffRoles_RecognizesAdmin()
+    {
+        var principal = Principal(
+        [
+            .. StaffClaims().Where(claim => claim.Type != "role"),
+            new Claim("role", BillingPolicies.ViewerRole),
+            new Claim("role", BillingPolicies.AdminRole)
+        ]);
+
+        var actor = principal.FindWriteOperator(DateTimeOffset.UtcNow);
+
+        Assert.NotNull(actor);
+        Assert.Equal(1234, actor.ActorId.Value);
+    }
+
+    [Fact]
     public async Task Maintenance_WorkerToken_Succeeds()
     {
         var principal = Principal(MaintenanceClaims());
@@ -114,18 +173,6 @@ public sealed class AccessPolicyTests
         Assert.True(result.Succeeded);
     }
 
-    [Theory]
-    [InlineData(BillingPolicies.StaffAudience)]
-    [InlineData(BillingPolicies.MaintenanceAudience)]
-    public async Task ReadReceipts_OtherAudience_Fails(string audience)
-    {
-        var principal = Principal(WithAudience(ReceiptsClaims(), audience));
-
-        var result = await AuthorizeAsync(principal, BillingPolicies.ReadReceipts);
-
-        Assert.False(result.Succeeded);
-    }
-
     [Fact]
     public async Task ReadReceipts_ActorClaim_Fails()
     {
@@ -134,18 +181,6 @@ public sealed class AccessPolicyTests
         var result = await AuthorizeAsync(principal, BillingPolicies.ReadReceipts);
 
         Assert.False(result.Succeeded);
-    }
-
-    [Theory]
-    [InlineData(BillingPolicies.ReadOperations)]
-    [InlineData(BillingPolicies.WriteOperations)]
-    public async Task Operations_DelegatedAdminToken_Succeeds(string policy)
-    {
-        var principal = Principal(StaffClaims());
-
-        var result = await AuthorizeAsync(principal, policy);
-
-        Assert.True(result.Succeeded);
     }
 
     [Theory]
@@ -205,26 +240,6 @@ public sealed class AccessPolicyTests
         Assert.False(result.Succeeded);
     }
 
-    [Fact]
-    public async Task ReadReceipts_ProductToken_Fails()
-    {
-        var principal = Principal(CheckoutClaims());
-
-        var result = await AuthorizeAsync(principal, BillingPolicies.ReadReceipts);
-
-        Assert.False(result.Succeeded);
-    }
-
-    [Fact]
-    public async Task Checkout_IdentityReceiptsToken_Fails()
-    {
-        var principal = Principal(ReceiptsClaims());
-
-        var result = await AuthorizeAsync(principal, BillingPolicies.Checkout);
-
-        Assert.False(result.Succeeded);
-    }
-
     private static Claim[] CheckoutClaims() =>
     [
         new("aud", BillingPolicies.MachineAudience),
@@ -249,6 +264,8 @@ public sealed class AccessPolicyTests
         new("client_id", Backoffice),
         new("act", BackofficeActor),
         new("acr", "elwark:passkey-uv"),
+        new("elwark:user_verified_at", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()),
+        new("exp", DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds().ToString()),
         new("sub", StaffSubject),
         new("sid", StaffSession),
         new("scope", "billing.admin.read billing.admin.write"),

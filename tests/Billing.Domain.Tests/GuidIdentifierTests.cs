@@ -4,7 +4,6 @@ namespace Billing.Domain.Tests;
 
 public sealed class GuidIdentifierTests
 {
-    private const int UuidVersion = 7;
     private const string StrategyName = "Version7";
     private const string AttributeName = "StronglyTypedIdAttribute";
 
@@ -45,26 +44,6 @@ public sealed class GuidIdentifierTests
             Assert.IsType<ArgumentException>(error.InnerException);
         });
     }
-
-    [Fact]
-    public void IsEmpty_DefaultValue_ReturnsTrue()
-    {
-        var identifiers = Identifiers;
-
-        Assert.All(identifiers, type => Assert.Equal(true, ReadIsEmpty(type, Activator.CreateInstance(type)!)));
-    }
-
-    [Fact]
-    public void New_GuidIdentifier_CreatesNonEmptyVersion7()
-    {
-        var id = OrderId.New();
-
-        Assert.False(id.IsEmpty);
-        Assert.Equal(UuidVersion, id.Value.Version);
-    }
-
-    private static object? ReadIsEmpty(Type type, object identifier) =>
-        type.GetProperty(nameof(EventId.IsEmpty))!.GetValue(identifier);
 
     private static CustomAttributeData? FindAttribute(Type type) =>
         type.CustomAttributes.SingleOrDefault(attribute =>

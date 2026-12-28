@@ -15,7 +15,6 @@ internal sealed class ProbeLimitMiddleware(RequestDelegate next)
         using var lease = limiter.AttemptAcquire(probe);
         if (!lease.IsAcquired)
         {
-            context.Features.Set(new ProbeBudgetExhausted());
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             context.Response.ContentType = "text/plain";
             await context.Response.WriteAsync("Unhealthy", context.RequestAborted);

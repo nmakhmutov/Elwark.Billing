@@ -16,13 +16,13 @@ public sealed class Checkout : AggregateRoot
 
     public AccountId AccountId { get; private set; }
 
-    public IdempotencyKey IdempotencyKey { get; private set; }
+    public IdempotencyKey? IdempotencyKey { get; private set; }
 
     public SkuId Sku { get; private set; }
 
     public Country? Country { get; private set; }
 
-    public ReturnUrl ReturnUrl { get; private set; }
+    public ReturnUrl? ReturnUrl { get; private set; }
 
     public PriceId PriceId { get; private set; }
 
@@ -101,6 +101,12 @@ public sealed class Checkout : AggregateRoot
 
     public bool IsExpired(DateTimeOffset now) =>
         now >= ExpiresAt;
+
+    public void RecordClosureCheck(DateTimeOffset now)
+    {
+        var checkedAt = now.ToStoredPrecision();
+        UpdatedAt = checkedAt > UpdatedAt ? checkedAt : UpdatedAt.AddTicks(TimeSpan.TicksPerMicrosecond);
+    }
 
     public CheckoutState StateAt(DateTimeOffset now) =>
         new(Status, Url, ExpiresAt, now);
@@ -187,5 +193,6 @@ public sealed class Checkout : AggregateRoot
     }
 
     public bool AwaitsSession(DateTimeOffset now) =>
-        Status == CheckoutStatus.Pending && Url is null && SupersededAt is null && !IsExpired(now);
+        Status == CheckoutStatus.Pending && ReturnUrl is not null
+        && Url is null && SupersededAt is null && !IsExpired(now);
 }

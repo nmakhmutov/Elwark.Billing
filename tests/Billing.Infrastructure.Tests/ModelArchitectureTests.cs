@@ -40,14 +40,19 @@ public sealed class ModelArchitectureTests
 
         Assert.Equal(
             [
+                "account_deletion_jobs",
+                "account_deletion_receipts",
                 "checkouts",
+                "fake_refunds",
+                "manual_refund_attempts",
                 "offer_prices",
                 "offers",
                 "orders",
                 "outbox",
                 "provider_events",
                 "provider_items",
-                "providers"
+                "providers",
+                "refund_check_limits"
             ],
             tables
         );

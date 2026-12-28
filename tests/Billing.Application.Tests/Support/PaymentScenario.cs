@@ -1,6 +1,7 @@
 using Billing.Application.Checkouts;
 using Billing.Application.Orders;
 using Billing.Application.Payments;
+using Billing.Application.Payments.RefundChecks;
 using Billing.Domain;
 using Billing.Domain.Checkouts;
 using Billing.Domain.Orders;
@@ -41,6 +42,7 @@ internal sealed class PaymentScenario
                 Arg.Any<CancellationToken>()
             )
             .Returns(Array.Empty<EventId>());
+        Evidence = new RefundEvidenceRecorder(Orders, Events, UnitOfWork, Clock);
         Processor = new ProviderEventProcessor(
             Events,
             Substitute.For<ICheckoutRepository>(),
@@ -60,6 +62,10 @@ internal sealed class PaymentScenario
     public IOrderRepository Orders { get; } = Substitute.For<IOrderRepository>();
 
     public FakeUnitOfWork UnitOfWork { get; } = new();
+
+    public IRefundCheckRepository Checks { get; } = Substitute.For<IRefundCheckRepository>();
+
+    public RefundEvidenceRecorder Evidence { get; }
 
     public ProviderEventProcessor Processor { get; }
 
@@ -90,6 +96,7 @@ internal sealed class PaymentScenario
         var now = Clock.GetUtcNow();
         var order = Order.Open(OrderId.New(), Reserve(), new ProviderOrderId(ProviderOrder), now);
         order.Pay(now);
+        Orders.LoadForRefundAsync(order.Id, Arg.Any<CancellationToken>()).Returns(order);
         Orders.LoadAsync(order.Id, Arg.Any<CancellationToken>())
             .Returns(order);
 

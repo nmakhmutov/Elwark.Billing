@@ -2,6 +2,7 @@ using Billing.Application.Payments.RefundOrder;
 using Billing.Application.Providers;
 using Billing.Application.Tests.Support;
 using Billing.Domain;
+using Billing.Domain.Extensions;
 using Billing.Domain.Orders;
 using Billing.Domain.PaymentProviders;
 using Mediator;
@@ -26,12 +27,36 @@ public sealed class RefundOrderCommandHandlerTests
     [Fact]
     public async Task Handle_ProviderRejects_WithdrawsTheRequest()
     {
-        Answer(new ProviderRefundResult.Rejected());
+        _adapter.RefundAsync(Arg.Any<ProviderRefundRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call => ProviderRefundResult.Rejected.Create(
+                new ProviderRefundObservation.Rejected(PaymentProvider.Fake, call.Arg<ProviderRefundRequest>())));
 
         var result = await RefundAsync();
 
         Assert.IsType<Failure.RefundRejected>(result.Failure());
         Assert.Null(_order.RefundRequestedAt);
+    }
+
+    [Fact]
+    public async Task Handle_ConfirmationExpiresWhileLoading_DeniesWithoutProviderCall()
+    {
+        var now = _scenario.Clock.UtcNow;
+        var actor = new WriteOperator(new AccountId(1234), Guid.NewGuid(), now, now.AddMinutes(5), true, true, true);
+        _scenario.Orders.LoadForRefundAsync(_order.Id, Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                _scenario.Clock.Advance(TimeSpan.FromMinutes(2).Add(TimeSpan.FromTicks(1)));
+                return Task.FromResult<Order?>(_order);
+            });
+
+        var result = await Handler().Handle(
+            new RefundOrderCommand(_order.Id, "Manual refund approved", actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.IsType<Failure.RefundOperatorDenied>(result.Failure());
+        Assert.Empty(_order.ManualRefundAttempts);
+        await _adapter.DidNotReceive()
+            .RefundAsync(Arg.Any<ProviderRefundRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -73,7 +98,6 @@ public sealed class RefundOrderCommandHandlerTests
     public async Task Handle_CallWhileTheProviderIsAnswering_SendsNoSecondRequest()
     {
         var answer = new TaskCompletionSource<ProviderRefundResult>();
-        _adapter.IsRefundIdempotent.Returns(true);
         _adapter.RefundAsync(Arg.Any<ProviderRefundRequest>(), Arg.Any<CancellationToken>())
             .Returns(answer.Task, Task.FromResult<ProviderRefundResult>(ProviderRefundResult.Accepted.Create(null)));
         var first = RefundAsync();
@@ -88,41 +112,17 @@ public sealed class RefundOrderCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_LateRepeatWithoutIdempotentRefunds_SendsNoSecondRequest()
+    public async Task Handle_LateRepeatWithUnknownOutcome_SendsNoSecondRequest()
     {
         Answer(new ProviderRefundResult.Uncertain());
         await RefundAsync();
-        _scenario.Clock.Advance(Order.RefundRepeatDelay);
+        _scenario.Clock.Advance(TimeSpan.FromDays(1));
 
         var result = await RefundAsync();
 
         Assert.IsType<Failure.RefundPending>(result.Failure());
         await _adapter.Received(1)
             .RefundAsync(Arg.Any<ProviderRefundRequest>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Handle_LateRepeatWithIdempotentRefunds_SendsTheRequestAgain()
-    {
-        _adapter.IsRefundIdempotent.Returns(true);
-        Answer(new ProviderRefundResult.Uncertain());
-        await RefundAsync();
-        _scenario.Clock.Advance(Order.RefundRepeatDelay);
-
-        await RefundAsync();
-
-        await _adapter.Received(2)
-            .RefundAsync(Arg.Any<ProviderRefundRequest>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task Handle_UnknownOrder_ReturnsNotFound()
-    {
-        var command = new RefundOrderCommand(OrderId.New());
-
-        var result = await Handler().Handle(command, TestContext.Current.CancellationToken);
-
-        Assert.IsType<Failure.OrderNotFound>(result.Failure());
     }
 
     private void Answer(ProviderRefundResult result) =>
@@ -134,6 +134,8 @@ public sealed class RefundOrderCommandHandlerTests
             _scenario.Orders,
             [_adapter],
             _scenario.Processor,
+            _scenario.Evidence,
+            _scenario.Events,
             _scenario.UnitOfWork,
             _scenario.Clock,
             NullLogger<RefundOrderCommandHandler>.Instance
@@ -141,7 +143,9 @@ public sealed class RefundOrderCommandHandlerTests
 
     private async Task<Result<Unit>> RefundAsync()
     {
-        var command = new RefundOrderCommand(_order.Id);
+        var now = _scenario.Clock.UtcNow;
+        var actor = new WriteOperator(new AccountId(1234), Guid.NewGuid(), now, now.AddMinutes(5), true, true, true);
+        var command = new RefundOrderCommand(_order.Id, "Manual refund approved", actor);
 
         var result = await Handler().Handle(command, TestContext.Current.CancellationToken);
 

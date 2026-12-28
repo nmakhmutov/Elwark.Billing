@@ -14,6 +14,9 @@
     <PackageReference Include="Serilog.AspNetCore" />
   </ItemGroup>
   <ItemGroup Label="Protobuf">
+    <Protobuf Include="../../contracts/proto/elwark/identity/events/v1/account_events_receiver_service.proto"
+              ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
+              GrpcServices="Both" />
     <Protobuf Include="../../contracts/proto/elwark/common/v1/types.proto"
               ProtoRoot="../../contracts/proto" Link="Proto/%(Filename)%(Extension)"
               GrpcServices="None" />

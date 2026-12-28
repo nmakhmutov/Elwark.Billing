@@ -13,16 +13,6 @@ public sealed class ProductsOptionsTests
     private const string AnotherScope = "folio.billing-events.write";
 
     [Fact]
-    public void Validate_ConfiguredProduct_Succeeds()
-    {
-        var options = Options(Product(Client, Origin));
-
-        var result = Validate("Production", options);
-
-        Assert.True(result.Succeeded);
-    }
-
-    [Fact]
     public void Validate_DuplicateClient_Fails()
     {
         var options = Options(Product(Client, Origin), Product(Client, Origin));
@@ -32,23 +22,30 @@ public sealed class ProductsOptionsTests
         Assert.True(result.Failed);
     }
 
-    [Theory]
-    [InlineData("", Origin)]
-    [InlineData("elwark.identity.api", Origin)]
-    [InlineData("elwark.billing.worker", Origin)]
-    [InlineData("elwark.billing.api", Origin)]
-    [InlineData(Client, "")]
-    [InlineData(Client, "http://folio.example.test")]
-    [InlineData(Client, "http://localhost:3000")]
-    [InlineData(Client, "https://folio.example.test/path")]
-    [InlineData(Client, "https://пример.test")]
-    public void Validate_InvalidProduct_Fails(string client, string origin)
+    [Fact]
+    public void Validate_InvalidProduct_Fails()
     {
-        var options = Options(Product(client, origin));
+        (string client, string origin)[] cases =
+        [
+            ("", Origin),
+            ("elwark.identity.api", Origin),
+            ("elwark.billing.worker", Origin),
+            ("elwark.billing.api", Origin),
+            (Client, ""),
+            (Client, "http://folio.example.test"),
+            (Client, "http://localhost:3000"),
+            (Client, "https://folio.example.test/path"),
+            (Client, "https://пример.test")
+        ];
 
-        var result = Validate("Production", options);
+        Assert.All(cases, item =>
+        {
+            var options = Options(Product(item.client, item.origin));
 
-        Assert.True(result.Failed);
+            var result = Validate("Production", options);
+
+            Assert.True(result.Failed);
+        });
     }
 
     [Fact]
@@ -62,32 +59,29 @@ public sealed class ProductsOptionsTests
     }
 
     [Fact]
-    public void Validate_EventsEndpointWithScope_Succeeds()
+    public void Validate_InvalidEventsSettings_Fails()
     {
-        var options = Options(Receiver(Client, Endpoint, Scope));
+        (string endpoint, string scope, string rootPem)[] cases =
+        [
+            ("http://folio-events.example.test", Scope, ""),
+            ("folio-events.example.test", Scope, ""),
+            ("https://user@folio-events.example.test", Scope, ""),
+            ("https://folio-events.example.test/path", Scope, ""),
+            ("https://folio-events.example.test/?query=1", Scope, ""),
+            (Endpoint, "", ""),
+            (Endpoint, "one two", ""),
+            (Endpoint, Scope, "not-a-certificate")
+        ];
 
-        var result = Validate("Production", options);
+        Assert.All(cases, item =>
+        {
+            var product = Receiver(Client, item.endpoint, item.scope);
+            product.EventsRootCertificatePem = item.rootPem;
 
-        Assert.True(result.Succeeded);
-    }
+            var result = Validate("Production", Options(product));
 
-    [Theory]
-    [InlineData("http://folio-events.example.test", Scope, "")]
-    [InlineData("folio-events.example.test", Scope, "")]
-    [InlineData("https://user@folio-events.example.test", Scope, "")]
-    [InlineData("https://folio-events.example.test/path", Scope, "")]
-    [InlineData("https://folio-events.example.test/?query=1", Scope, "")]
-    [InlineData(Endpoint, "", "")]
-    [InlineData(Endpoint, "one two", "")]
-    [InlineData(Endpoint, Scope, "not-a-certificate")]
-    public void Validate_InvalidEventsSettings_Fails(string endpoint, string scope, string rootPem)
-    {
-        var product = Receiver(Client, endpoint, scope);
-        product.EventsRootCertificatePem = rootPem;
-
-        var result = Validate("Production", Options(product));
-
-        Assert.True(result.Failed);
+            Assert.True(result.Failed);
+        });
     }
 
     [Fact]

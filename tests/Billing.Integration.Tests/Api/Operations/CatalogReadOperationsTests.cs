@@ -29,7 +29,7 @@ public sealed class CatalogReadOperationsTests(PostgresFixture postgres) : Opera
         Assert.Equal([OtherSku, Sku], response.Offers.Select(offer => offer.Sku.Value));
         Assert.Equal(TestProducts.Fit, response.Offers[0].ProductId.Value);
         Assert.True(response.Offers[0].Active);
-        Assert.Equal(TestTime.Now, response.Offers[0].UpdatedAt.ToDateTimeOffset());
+        Assert.Equal(TestTime.Now.AddMicroseconds(2), response.Offers[0].UpdatedAt.ToDateTimeOffset());
         Assert.Equal("seats", Assert.Single(response.Offers[0].Attributes).Key);
     }
 

@@ -11,7 +11,8 @@ public sealed class DomainArchitectureTests
     {
         var references = typeof(AggregateRoot).Assembly.GetReferencedAssemblies()
             .Select(reference => reference.Name!)
-            .Where(name => name != "System" && !name.StartsWith("System.", StringComparison.Ordinal)
+            .Where(name => name is "System.Linq.Expressions" or "System.Linq.Queryable"
+                || name != "System" && !name.StartsWith("System.", StringComparison.Ordinal)
                 && name != "netstandard" && name != "mscorlib"
                 && name != "Meziantou.Framework.StronglyTypedId.Annotations");
 

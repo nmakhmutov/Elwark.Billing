@@ -20,7 +20,8 @@ internal sealed class OrderLedgerReader(BillingDbContext context) : IOrderLedger
         order.ProviderId,
         order.ProviderItem,
         order.PriceId,
-        order.ProviderOrderId
+        order.ProviderOrderId,
+        null
     );
 
     public async Task<IReadOnlyList<OrderDetails>> ListAsync(
@@ -47,26 +48,35 @@ internal sealed class OrderLedgerReader(BillingDbContext context) : IOrderLedger
 
     public async Task<OrderDetails?> FindAsync(OrderId id, CancellationToken cancellationToken)
     {
-        var found = await context.Set<Order>()
+        var orders = context.Set<Order>()
             .AsNoTracking()
-            .Where(order => order.Id == id)
-            .Select(Projection)
+            .Where(order => order.Id == id);
+        var unresolved = orders.Where(order => order.RefundCheckStatus != RefundCheckStatus.None);
+        var pending = RefundReviewReader.Project(unresolved);
+        var found = await orders.Select(Projection)
+            .Select(order => new { Details = order, Refund = pending.FirstOrDefault() })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return found;
+        return found is null ? null : found.Details with { PendingRefund = found.Refund };
     }
 
-    public async Task<IReadOnlyList<PaymentEventDetails>> ListEventsAsync(
-        ProviderId provider,
-        ProviderOrderId orderId,
+    public async Task<IReadOnlyList<PaymentEventDetails>?> ListEventsAsync(
+        OrderId orderId,
         int offset,
         int count,
         CancellationToken cancellationToken
     )
     {
+        var order = await context.Set<Order>()
+            .AsNoTracking()
+            .Where(order => order.Id == orderId)
+            .Select(order => new { order.ProviderId, order.ProviderOrderId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (order is null) return null;
+
         var events = await context.Set<ProviderEventRow>()
             .AsNoTracking()
-            .Where(row => row.ProviderId == provider && row.ProviderOrderId == orderId)
+            .Where(row => row.ProviderId == order.ProviderId && row.ProviderOrderId == order.ProviderOrderId)
             .OrderBy(row => row.ReceivedAt)
             .ThenBy(row => row.Id)
             .Skip(offset)

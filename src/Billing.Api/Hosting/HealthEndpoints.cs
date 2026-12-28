@@ -27,11 +27,6 @@ internal static class HealthEndpoints
                         },
                         ResponseWriter = static (context, report) =>
                         {
-                            if (report.Entries.Values.Any(
-                                entry => entry.Data.ContainsKey(CachedHealthCheck.TimeoutKey)
-                            ))
-                                context.Features.Set(new ProbeBudgetExhausted());
-
                             context.Response.ContentType = "text/plain";
 
                             return context.Response.WriteAsync(

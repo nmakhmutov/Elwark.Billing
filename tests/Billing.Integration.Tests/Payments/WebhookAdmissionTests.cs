@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using Billing.Integration.Tests.Support;
 
@@ -23,8 +22,8 @@ public sealed class WebhookAdmissionTests(PostgresFixture postgres) : PaymentTes
     [Fact]
     public async Task Webhook_NetworkAlreadyUploading_ReturnsTooManyRequests()
     {
-        using var abort = new CancellationTokenSource();
-        var upload = await StartStalledUploadAsync(abort.Token);
+        using var abort = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var upload = await StartStalledUploadAsync(abort);
 
         var status = await PollAsync(HttpStatusCode.TooManyRequests);
 
@@ -36,8 +35,8 @@ public sealed class WebhookAdmissionTests(PostgresFixture postgres) : PaymentTes
     [Fact]
     public async Task Webhook_CancelledUpload_ReleasesAdmissionSlot()
     {
-        using var abort = new CancellationTokenSource();
-        var upload = await StartStalledUploadAsync(abort.Token);
+        using var abort = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var upload = await StartStalledUploadAsync(abort);
         await PollAsync(HttpStatusCode.TooManyRequests);
         await abort.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upload.Response);
@@ -50,16 +49,16 @@ public sealed class WebhookAdmissionTests(PostgresFixture postgres) : PaymentTes
     [Fact]
     public async Task Webhook_StalledUpload_TimesOutAndReleasesTheSlot()
     {
-        using var abort = new CancellationTokenSource();
-        var upload = await StartStalledUploadAsync(abort.Token);
+        using var abort = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var upload = await StartStalledUploadAsync(abort);
         await PollAsync(HttpStatusCode.TooManyRequests);
 
         Clock.Advance(BodyBudget);
 
         Assert.Equal(HttpStatusCode.Unauthorized, await PollAsync(HttpStatusCode.Unauthorized));
-        await WaitUntilAnsweredAsync(HttpStatusCode.RequestTimeout);
-        await abort.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upload.Response);
+        upload.Content.Complete();
+        using var response = await upload.Response.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.RequestTimeout, response.StatusCode);
     }
 
     [Fact]
@@ -78,32 +77,33 @@ public sealed class WebhookAdmissionTests(PostgresFixture postgres) : PaymentTes
         Assert.Single(await EventsAsync());
     }
 
-    private async Task<StalledUpload> StartStalledUploadAsync(CancellationToken cancellationToken)
+    private async Task<StalledUpload> StartStalledUploadAsync(CancellationTokenSource cancellation)
     {
         var content = new StalledContent();
         var request = new HttpRequestMessage(HttpMethod.Post, WebhookPath) { Content = content };
         request.Headers.ExpectContinue = true;
-        var response = Host.SendAbortableAsync(request, cancellationToken);
-        await content.Sending.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        try
+        {
+            var response = Host.SendAbortableAsync(request, cancellation.Token);
+            await content.Sending.WaitAsync(Patience, cancellation.Token);
 
-        return new StalledUpload(response);
-    }
-
-    private async Task WaitUntilAnsweredAsync(HttpStatusCode status)
-    {
-        using var bound = new CancellationTokenSource(Patience);
-        var code = ((int)status).ToString(CultureInfo.InvariantCulture);
-        while (!Host.Log.Events.Any(entry => entry.Properties.TryGetValue("StatusCode", out var logged)
-            && logged.ToString() == code))
-            await Task.Delay(PollInterval, bound.Token);
+            return new StalledUpload(response, content, request, cancellation);
+        }
+        catch
+        {
+            await cancellation.CancelAsync();
+            request.Dispose();
+            throw;
+        }
     }
 
     private async Task<HttpStatusCode> PollAsync(HttpStatusCode expected)
     {
-        using var bound = new CancellationTokenSource(Patience);
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        bound.CancelAfter(Patience);
         while (true)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, WebhookPath)
+            using var request = new HttpRequestMessage(HttpMethod.Post, WebhookPath)
             {
                 Content = new StringContent(Unsigned)
             };
@@ -111,9 +111,25 @@ public sealed class WebhookAdmissionTests(PostgresFixture postgres) : PaymentTes
             if (response.StatusCode == expected)
                 return response.StatusCode;
 
+            var transient = expected == HttpStatusCode.TooManyRequests
+                ? HttpStatusCode.Unauthorized
+                : HttpStatusCode.TooManyRequests;
+            Assert.True(response.StatusCode == transient, $"Unexpected webhook status: {response.StatusCode}.");
             await Task.Delay(PollInterval, bound.Token);
         }
     }
 
-    private sealed record StalledUpload(Task<HttpResponseMessage> Response);
+    private sealed record StalledUpload(
+        Task<HttpResponseMessage> Response,
+        StalledContent Content,
+        HttpRequestMessage Request,
+        CancellationTokenSource Cancellation
+    ) : IDisposable
+    {
+        public void Dispose()
+        {
+            Cancellation.Cancel();
+            Request.Dispose();
+        }
+    }
 }

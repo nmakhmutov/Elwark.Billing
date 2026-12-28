@@ -112,6 +112,7 @@ public sealed class EndpointArchitectureTests
     }
 
     [Theory]
+    [InlineData(BillingPolicies.AccountEvents)]
     [InlineData(BillingPolicies.ReadReceipts)]
     [InlineData(BillingPolicies.ReadOperations)]
     [InlineData(BillingPolicies.WriteOperations)]

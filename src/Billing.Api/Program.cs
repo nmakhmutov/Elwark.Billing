@@ -9,15 +9,10 @@ try
     builder.AddBillingApi();
 
     await using var app = builder.Build();
-    if (args is ["--migrate-database"])
-        await app.MigrateBillingDatabaseAsync();
-    else
-    {
-        app.UseBillingApi();
-        app.MapBillingEndpoints();
-        started = app.Lifetime.ApplicationStarted;
-        await app.RunAsync();
-    }
+    app.UseBillingApi();
+    app.MapBillingEndpoints();
+    started = app.Lifetime.ApplicationStarted;
+    await app.RunAsync();
 }
 catch (Exception exception) when (Assembly.GetEntryAssembly() == typeof(Program).Assembly)
 {

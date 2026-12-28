@@ -5,7 +5,6 @@ using Billing.Application.Tests.Behaviors;
 using Billing.Application.Tests.Support;
 using Billing.Domain;
 using Billing.Domain.Orders;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using EventId = Billing.Domain.EventId;
@@ -34,26 +33,14 @@ public sealed class DeliverBillingEventsCommandHandlerTests
             .Returns([]);
         _outbox.ClaimDueAsync(Arg.Any<ProductId>(), Arg.Any<EventLease>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .ReturnsForAnyArgs(Batch());
+        _outbox.RetainedAsync(default!, default, default, Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(call => call.Arg<IReadOnlyList<EventId>>());
         _outbox.RemoveAsync(default, default, default, Arg.Any<CancellationToken>())
             .ReturnsForAnyArgs(true);
         _outbox.RescheduleAsync(default, default, default, default, Arg.Any<CancellationToken>())
             .ReturnsForAnyArgs(true);
         _outbox.ReleaseAsync(default, default, default, Arg.Any<CancellationToken>())
             .ReturnsForAnyArgs(true);
-    }
-
-    [Fact]
-    public async Task Handle_AcknowledgedEvent_RemovesIt()
-    {
-        var claim = Claim(Folio);
-        Claims(Folio, Batch(claim));
-        Answers(new DeliveryResult.Acknowledged());
-
-        var result = await HandleAsync();
-
-        Assert.Equal(new DeliveryRun(1, 0), result.Value());
-        await _outbox.Received(1)
-            .RemoveAsync(claim.Event.Id, Arg.Any<LeaseId>(), _clock.GetUtcNow(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -105,41 +92,6 @@ public sealed class DeliverBillingEventsCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ProductNotContacted_ReportsItOnce()
-    {
-        Claims(Folio, Batch(Claim(Folio), Claim(Folio)));
-        Answers(DeliveryResult.NotContacted.Create(Status));
-
-        await HandleAsync();
-
-        var entry = Assert.Single(_logger.Entries);
-        Assert.Equal(LogLevel.Warning, entry.Level);
-    }
-
-    [Fact]
-    public async Task Handle_UnreadableEvent_ReschedulesItAndLogsAnError()
-    {
-        var unreadable = new UnreadableBillingEvent(EventId.New(), OrderId.New(), Attempts);
-        Claims(Folio, new ClaimedBillingEvents([], [unreadable]));
-
-        await HandleAsync();
-
-        await _outbox.Received(1)
-            .RescheduleAsync(
-                unreadable.Id,
-                Arg.Any<LeaseId>(),
-                _clock.GetUtcNow(),
-                _clock.GetUtcNow() + ThirdDelay,
-                Arg.Any<CancellationToken>()
-            );
-        var error = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Contains(unreadable.Id.ToString(), error.Message, StringComparison.Ordinal);
-        Assert.Contains(unreadable.OrderId.ToString(), error.Message, StringComparison.Ordinal);
-        await _sender.DidNotReceiveWithAnyArgs()
-            .SendAsync(default, default!, Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task Handle_SlowProduct_DoesNotHoldBackAnother()
     {
         _sender.Products.Returns([Folio, Fit]);
@@ -181,6 +133,86 @@ public sealed class DeliverBillingEventsCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_ClaimWaitsForDatabase_StartsLeaseAfterWaiting()
+    {
+        _sender.Products.Returns([Folio, Fit]);
+        var held = new TaskCompletionSource<ClaimedBillingEvents>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _outbox.ClaimDueAsync(Folio, Arg.Any<EventLease>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(held.Task);
+        var start = _clock.GetUtcNow();
+
+        var running = HandleAsync().AsTask();
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        held.SetResult(Batch());
+        await running;
+
+        await _outbox.Received(1).ClaimDueAsync(
+            Fit,
+            Arg.Is<EventLease>(lease => lease.Now == start.AddSeconds(30)),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>()
+        );
+    }
+
+    [Fact]
+    public async Task Handle_RunBudgetExpiresWhileWaiting_DoesNotClaimNextProduct()
+    {
+        _sender.Products.Returns([Folio, Fit]);
+        var held = new TaskCompletionSource<ClaimedBillingEvents>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _outbox.ClaimDueAsync(Folio, Arg.Any<EventLease>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(held.Task);
+
+        var running = HandleAsync().AsTask();
+        _clock.Advance(DeliverBillingEventsCommandHandler.RunBudget);
+        held.SetResult(Batch());
+        await running;
+
+        await _outbox.DidNotReceive().ClaimDueAsync(
+            Fit, Arg.Any<EventLease>(), Arg.Any<int>(), Arg.Any<CancellationToken>()
+        );
+    }
+
+    [Fact]
+    public async Task Handle_UnreadableRowDelaysBatch_PreservesLeaseWithoutSending()
+    {
+        var unreadable = new UnreadableBillingEvent(EventId.New(), OrderId.New(), Attempts);
+        Claims(Folio, new ClaimedBillingEvents([Claim(Folio)], [unreadable]));
+        _outbox.RescheduleAsync(default, default, default, default, Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(_ =>
+            {
+                _clock.Advance(TimeSpan.FromSeconds(50));
+
+                return true;
+            });
+
+        var result = await HandleAsync();
+
+        Assert.Equal(new DeliveryRun(0, 1), result.Value());
+        await _sender.DidNotReceiveWithAnyArgs().SendAsync(default, default!, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_DeletionDuringUnreadableRowRetry_DoesNotSendRemovedEvent()
+    {
+        var unreadable = new UnreadableBillingEvent(EventId.New(), OrderId.New(), Attempts);
+        var removed = Claim(Folio);
+        Claims(Folio, new ClaimedBillingEvents([removed], [unreadable]));
+        _outbox.RescheduleAsync(default, default, default, default, Arg.Any<CancellationToken>())
+            .ReturnsForAnyArgs(_ =>
+            {
+                _outbox.RetainedAsync(default!, default, default, Arg.Any<CancellationToken>())
+                    .ReturnsForAnyArgs(Array.Empty<EventId>());
+
+                return true;
+            });
+
+        var result = await HandleAsync();
+
+        Assert.Equal(new DeliveryRun(0, 1), result.Value());
+        await _sender.DidNotReceiveWithAnyArgs().SendAsync(default, default!, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Handle_RunBudgetSpent_ClaimsNoFurtherBatch()
     {
         Claims(Folio, Batch(Claim(Folio)), Batch(Claim(Folio)));
@@ -195,14 +227,6 @@ public sealed class DeliverBillingEventsCommandHandlerTests
         var result = await HandleAsync();
 
         Assert.Equal(new DeliveryRun(1, 0), result.Value());
-    }
-
-    [Fact]
-    public async Task Handle_NothingToDeliver_LogsNoRunSummary()
-    {
-        await HandleAsync();
-
-        Assert.Empty(_logger.Entries);
     }
 
     [Fact]

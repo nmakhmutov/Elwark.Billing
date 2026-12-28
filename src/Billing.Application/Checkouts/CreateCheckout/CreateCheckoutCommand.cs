@@ -43,7 +43,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
         while (true)
         {
             var reservation = await ReserveAsync(command, rejected, cancellationToken);
-            var step = await SettleAsync(reservation, rejected, cancellationToken);
+            var step = await SettleAsync(reservation, command.AccountId, rejected, cancellationToken);
             if (step is CheckoutStep.Finished finished)
                 return finished.Result;
         }
@@ -51,6 +51,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
 
     private async Task<CheckoutStep> SettleAsync(
         ReservationResult reservation,
+        AccountId accountId,
         HashSet<ProviderId> rejected,
         CancellationToken cancellationToken
     )
@@ -61,11 +62,11 @@ internal sealed partial class CreateCheckoutCommandHandler(
                 CheckoutStep.Finished.Create(new Success<CheckoutSession>(hosted.Session)),
             ReservationResult.Refused refused => CheckoutStep.Finished.Create(refused.Failure),
             ReservationResult.Submit submit =>
-                await SubmitAsync(submit.Provider, submit.Request, rejected, cancellationToken),
+                await SubmitAsync(submit.Provider, submit.Request, accountId, rejected, cancellationToken),
             ReservationResult.Resubmit resubmit when !resubmit.Provider.IsCheckoutIdempotent =>
                 CheckoutStep.Finished.Create(new Failure.ProviderUnavailable()),
             ReservationResult.Resubmit resubmit =>
-                await SubmitAsync(resubmit.Provider, resubmit.Request, rejected, cancellationToken)
+                await SubmitAsync(resubmit.Provider, resubmit.Request, accountId, rejected, cancellationToken)
         };
 
         return step;
@@ -74,6 +75,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
     private async Task<CheckoutStep> SubmitAsync(
         IPaymentProvider provider,
         ProviderCheckoutRequest request,
+        AccountId accountId,
         HashSet<ProviderId> rejected,
         CancellationToken cancellationToken
     )
@@ -85,7 +87,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
         CheckoutStep step = answer switch
         {
             ProviderCheckoutResult.Created created => CheckoutStep.Finished.Create(
-                await HostAsync(provider.Id, request.CheckoutId, created.Url, cancellationToken)
+                await HostAsync(provider.Id, request.CheckoutId, accountId, created.Url, cancellationToken)
             ),
             ProviderCheckoutResult.Rejected =>
                 await DeclineAsync(provider.Id, request.CheckoutId, rejected, cancellationToken),
@@ -141,6 +143,10 @@ internal sealed partial class CreateCheckoutCommandHandler(
         CancellationToken cancellationToken
     )
     {
+        var accountActive = await checkouts.LockActiveAccountAsync(command.AccountId, cancellationToken);
+        if (!accountActive)
+            return ReservationResult.Refused.Create(new Failure.AccountDeleted());
+
         var request = new CheckoutRequest(
             command.Caller.ProductId,
             command.AccountId,
@@ -226,7 +232,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
     }
 
     private static ProviderCheckoutRequest Submission(Checkout checkout) =>
-        new(checkout.Id, checkout.ProviderItem, checkout.Price, checkout.ReturnUrl, checkout.ExpiresAt);
+        new(checkout.Id, checkout.ProviderItem, checkout.Price, checkout.ReturnUrl!.Value, checkout.ExpiresAt);
 
     private async Task<Route?> RouteAsync(
         OfferPrice price,
@@ -289,6 +295,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
     private async Task<Result<CheckoutSession>> HostAsync(
         ProviderId provider,
         CheckoutId checkout,
+        AccountId accountId,
         Uri url,
         CancellationToken cancellationToken
     )
@@ -304,7 +311,7 @@ internal sealed partial class CreateCheckoutCommandHandler(
         var outcome = await unitOfWork.TryExecuteAsync<Result<CheckoutSession>>(
             async token =>
             {
-                var result = await HostLockedAsync(checkout, hosted, token);
+                var result = await HostLockedAsync(checkout, accountId, hosted, token);
 
                 return result.IsFailure
                     ? TransactionStep<Result<CheckoutSession>>.RollbackStep.Create(result)
@@ -324,10 +331,15 @@ internal sealed partial class CreateCheckoutCommandHandler(
 
     private async Task<Result<CheckoutSession>> HostLockedAsync(
         CheckoutId id,
+        AccountId accountId,
         HostedUrl url,
         CancellationToken cancellationToken
     )
     {
+        var accountActive = await checkouts.LockActiveAccountAsync(accountId, cancellationToken);
+        if (!accountActive)
+            return new Failure.AccountDeleted();
+
         var checkout = await checkouts.LoadAsync(id, cancellationToken);
         if (checkout is null)
             return new Failure.ConcurrentUpdate();

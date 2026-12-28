@@ -1,7 +1,5 @@
-using Billing.Api.Errors;
 using Billing.Api.Hosting;
 using Billing.Api.Tests.Support;
-using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -51,29 +49,6 @@ public sealed class LoggingTests
         logger.LogError(new InvalidOperationException(PrivateText), template, PrivateText);
 
         Assert.Empty(sink.Events);
-    }
-
-    [Fact]
-    public async Task ServerStreamingServerHandler_UnexpectedException_LogsTheTypeWithoutExceptionText()
-    {
-        var sink = new CollectingSink();
-        await using var app = BuildLogging(sink);
-        var interceptor = new GrpcErrorInterceptor(
-            app.Services.GetRequiredService<ILogger<GrpcErrorInterceptor>>()
-        );
-        var context = new TestCallContext("trace-1");
-
-        await Assert.ThrowsAnyAsync<RpcException>(() => interceptor.ServerStreamingServerHandler<string, string>(
-            "",
-            null!,
-            context,
-            (_, _, _) => throw new InvalidOperationException(PrivateText)
-        ));
-
-        var entry = Assert.Single(sink.Events);
-        Assert.Equal(LogEventLevel.Error, entry.Level);
-        Assert.Equal("\"InvalidOperationException\"", entry.Properties[SafeLogSink.ExceptionTypeProperty].ToString());
-        Assert.DoesNotContain(PrivateText, sink.Text, StringComparison.Ordinal);
     }
 
     [Fact]

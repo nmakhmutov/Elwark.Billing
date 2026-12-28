@@ -3,6 +3,7 @@ using Billing.Application.Receipts;
 using Billing.Domain;
 using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence;
+using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Infrastructure.Readers;
@@ -52,5 +53,6 @@ internal sealed class ReceiptReader(BillingDbContext context) : IReceiptReader
     private IQueryable<Order> Purchases(AccountId accountId) =>
         context.Set<Order>()
             .AsNoTracking()
-            .Where(order => order.AccountId == accountId && order.PurchasedAt != null);
+            .Where(order => order.AccountId == accountId && order.PurchasedAt != null)
+            .Where(order => !context.Set<AccountDeletionJob>().Any(row => row.AccountId == order.AccountId));
 }

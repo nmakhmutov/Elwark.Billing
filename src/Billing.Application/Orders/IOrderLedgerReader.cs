@@ -1,4 +1,5 @@
 using Billing.Application.Payments;
+using Billing.Application.Payments.RefundChecks;
 using Billing.Domain;
 using Billing.Domain.Orders;
 
@@ -10,9 +11,8 @@ public interface IOrderLedgerReader
 
     Task<OrderDetails?> FindAsync(OrderId id, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<PaymentEventDetails>> ListEventsAsync(
-        ProviderId provider,
-        ProviderOrderId orderId,
+    Task<IReadOnlyList<PaymentEventDetails>?> ListEventsAsync(
+        OrderId orderId,
         int offset,
         int count,
         CancellationToken cancellationToken
@@ -21,7 +21,7 @@ public interface IOrderLedgerReader
 
 public sealed record OrderDetails(
     OrderId Id,
-    AccountId AccountId,
+    AccountId? AccountId,
     SkuId Sku,
     Money Price,
     OrderStatus Status,
@@ -29,7 +29,8 @@ public sealed record OrderDetails(
     ProviderId ProviderId,
     ProviderItem ProviderItem,
     PriceId PriceId,
-    ProviderOrderId ProviderOrderId
+    ProviderOrderId ProviderOrderId,
+    RefundReviewItem? PendingRefund = null
 );
 
 public sealed record PaymentEventDetails(EventId Id, ProviderEventStatus Status);

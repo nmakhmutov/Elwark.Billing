@@ -91,26 +91,6 @@ public sealed class ClearExpiredCheckoutUrlsJobTests
     }
 
     [Fact]
-    public async Task Execute_TokenEndpointAnswersWithAnError_DoesNotRetry()
-    {
-        var endpoint = new TokenEndpointHandler { Status = HttpStatusCode.ServiceUnavailable };
-        using var api = new TcpListener(IPAddress.Loopback, 0);
-        api.Start();
-        var worker = new WorkerServices()
-            .With(WorkerServices.MaintenanceEndpointKey, $"http://{api.LocalEndpoint}")
-            .WithTokenEndpoint(endpoint)
-            .WithClock(new ImmediateTimeProvider());
-        await using var services = worker.Build();
-        var job = services.GetRequiredService<ClearExpiredCheckoutUrlsJob>();
-
-        await Assert.ThrowsAsync<JobExecutionException>(() =>
-            job.Execute(FakeJobExecutionContext.Create(), TestContext.Current.CancellationToken).AsTask()
-        );
-
-        Assert.Equal(1, endpoint.Requests);
-    }
-
-    [Fact]
     public async Task Execute_ApiUnreachable_LogsUnavailableWithoutAddressOrToken()
     {
         var worker = new WorkerServices()

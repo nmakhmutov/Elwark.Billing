@@ -1,4 +1,5 @@
 using Billing.Domain;
+using Billing.Domain.Extensions;
 using Billing.Domain.PaymentProviders;
 using Billing.Integration.Tests.Payments;
 using Billing.Integration.Tests.Support;
@@ -20,9 +21,9 @@ public abstract class OperationsTest(PostgresFixture postgres) : PaymentTest(pos
 
     private protected OperationsService.OperationsServiceClient Operations => Host.Operations;
 
-    private protected CallOptions Admin => Host.Call(TestTokens.Staff());
+    private protected CallOptions Admin => Host.Call(TestTokens.Staff(verifiedAt: Clock.UtcNow));
 
-    private protected CallOptions Viewer => Host.Call(TestTokens.Staff("billing.viewer"));
+    private protected CallOptions Viewer => Host.Call(TestTokens.Staff("billing.viewer", Clock.UtcNow));
 
     private protected static WireSkuId WireSku(string sku = Sku) =>
         new() { Value = sku };

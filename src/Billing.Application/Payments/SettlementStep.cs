@@ -12,5 +12,7 @@ internal closed record SettlementStep
 
     public sealed record Resolved : SettlementStep;
 
+    public sealed record OrderAppeared : SettlementStep;
+
     public sealed record LeaseLost : SettlementStep;
 }

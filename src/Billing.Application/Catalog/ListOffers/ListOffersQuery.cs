@@ -1,5 +1,4 @@
 using Billing.Domain;
-using Billing.Domain.Offers;
 using Mediator;
 
 namespace Billing.Application.Catalog.ListOffers;
@@ -21,13 +20,9 @@ internal sealed class ListOffersQueryHandler(IOfferReader offers) : IQueryHandle
             query.Page.Limit + 1,
             cancellationToken
         );
-        var items = new List<ListedOffer>();
-        foreach (var entry in entries.Take(query.Page.Limit))
-        {
-            var price = new ActivePrices(entry.Prices).For(query.Country);
-            if (price is not null)
-                items.Add(new ListedOffer(entry.Sku, query.ProductId, price.Price, entry.Attributes));
-        }
+        var items = entries
+            .Take(query.Page.Limit)
+            .ToArray();
 
         return new Success<OfferPage>(new OfferPage(items, entries.Count > query.Page.Limit));
     }

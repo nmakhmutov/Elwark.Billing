@@ -10,7 +10,8 @@ public sealed record SetOfferCommand(
     ProductId ProductId,
     SkuAttributes Attributes,
     bool Active,
-    DateTimeOffset? UpdatedAt
+    DateTimeOffset? UpdatedAt,
+    WriteOperator Operator
 ) : ICommand<Result<Unit>>;
 
 internal sealed class SetOfferCommandHandler(IOfferRepository offers, IUnitOfWork unitOfWork, TimeProvider clock)
@@ -30,10 +31,13 @@ internal sealed class SetOfferCommandHandler(IOfferRepository offers, IUnitOfWor
     )
     {
         var existing = await offers.LoadForCreationAsync(command.Sku, cancellationToken);
+        var now = clock.UtcNow;
+        if (!command.Operator.CanWrite(now))
+            return Refused(new Failure.WriteOperatorDenied());
+
         if (existing is not null)
             return Refused(new Failure.OfferExists());
 
-        var now = clock.UtcNow;
         var offer = Offer.Create(command.Sku, command.ProductId, command.Attributes, now);
         offer.Revise(command.ProductId, command.Attributes, command.Active, now);
         offers.Add(offer);
@@ -48,13 +52,17 @@ internal sealed class SetOfferCommandHandler(IOfferRepository offers, IUnitOfWor
     )
     {
         var offer = await offers.LoadForUpdateAsync(command.Sku, cancellationToken);
+        var now = clock.UtcNow;
+        if (!command.Operator.CanWrite(now))
+            return Refused(new Failure.WriteOperatorDenied());
+
         if (offer is null)
             return Refused(new Failure.SkuNotFound());
 
         if (offer.UpdatedAt != expected)
             return Refused(new Failure.ConcurrentUpdate());
 
-        var revised = offer.Revise(command.ProductId, command.Attributes, command.Active, clock.UtcNow);
+        var revised = offer.Revise(command.ProductId, command.Attributes, command.Active, now);
 
         return revised switch
         {

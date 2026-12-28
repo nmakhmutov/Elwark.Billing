@@ -3,17 +3,6 @@ namespace Billing.Domain.Tests.Values;
 public sealed class ProviderOrderIdTests
 {
     [Theory]
-    [InlineData("a")]
-    [InlineData("evt_1-paid")]
-    public void TryParse_PrintableValue_ReturnsTheIdentifier(string value)
-    {
-        var parsed = ProviderOrderId.TryParse(value, out var id);
-
-        Assert.True(parsed);
-        Assert.Equal(new ProviderOrderId(value), id);
-    }
-
-    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]

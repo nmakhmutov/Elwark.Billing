@@ -1,5 +1,7 @@
 using Billing.Api.Authorization;
 using Billing.Api.Errors;
+using Billing.Application;
+using Billing.Domain.Extensions;
 using Elwark.Contracts.Billing.Admin.V1;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
@@ -8,7 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace Billing.Api.Grpc.Services;
 
-internal sealed class OperationsGrpcService(ISender sender) : OperationsService.OperationsServiceBase
+internal sealed class OperationsGrpcService(ISender sender, TimeProvider clock) : OperationsService.OperationsServiceBase
 {
     [Authorize(Policy = BillingPolicies.ReadOperations)]
     public override async Task<ListOffersResponse> ListOffers(ListOffersRequest request, ServerCallContext context)
@@ -85,7 +87,7 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> RetryReviewEvent(RetryReviewEventRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
@@ -95,7 +97,7 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> SetOffer(SetOfferRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
@@ -105,7 +107,7 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> DeleteOffer(DeleteOfferRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
@@ -115,7 +117,7 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> SetPrice(SetPriceRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
@@ -125,7 +127,7 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> DeletePrice(DeletePriceRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
@@ -135,7 +137,7 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> SetProvider(SetProviderRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
@@ -145,10 +147,45 @@ internal sealed class OperationsGrpcService(ISender sender) : OperationsService.
     [Authorize(Policy = BillingPolicies.WriteOperations)]
     public override async Task<Empty> RefundOrder(RefundOrderRequest request, ServerCallContext context)
     {
-        var command = request.ToCommand();
+        var command = request.ToCommand(GetWriteOperator(context));
         var result = await sender.Send(command, context.CancellationToken);
         result.ValueOrThrow(context);
 
         return new Empty();
     }
+
+    [Authorize(Policy = BillingPolicies.ReadOperations)]
+    public override async Task<ListRefundReviewsResponse> ListRefundReviews(
+        ListRefundReviewsRequest request,
+        ServerCallContext context
+    )
+    {
+        var result = await sender.Send(request.ToQuery(), context.CancellationToken);
+
+        return ListRefundReviewsResponse.From(result.ValueOrThrow(context));
+    }
+
+    [Authorize(Policy = BillingPolicies.WriteOperations)]
+    public override async Task<Empty> RequestRefundCheck(RequestRefundCheckRequest request, ServerCallContext context)
+    {
+        var command = request.ToCommand(GetWriteOperator(context));
+        var result = await sender.Send(command, context.CancellationToken);
+        result.ValueOrThrow(context);
+
+        return new Empty();
+    }
+
+    [Authorize(Policy = BillingPolicies.WriteOperations)]
+    public override async Task<Empty> ConfirmRefundResult(ConfirmRefundResultRequest request, ServerCallContext context)
+    {
+        var command = request.ToCommand(GetWriteOperator(context));
+        var result = await sender.Send(command, context.CancellationToken);
+        result.ValueOrThrow(context);
+
+        return new Empty();
+    }
+
+    private WriteOperator GetWriteOperator(ServerCallContext context) =>
+        context.GetHttpContext().User.FindWriteOperator(clock.UtcNow)
+        ?? throw StatusCode.PermissionDenied.ToRpcException(context);
 }

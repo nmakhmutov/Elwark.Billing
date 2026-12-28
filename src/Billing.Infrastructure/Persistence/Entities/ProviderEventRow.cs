@@ -22,6 +22,10 @@ internal sealed class ProviderEventRow
 
     public CheckoutId? CheckoutId { get; private set; }
 
+    public int? RefundSequence { get; private set; }
+
+    public void LinkRefund(int sequence) => RefundSequence = sequence;
+
     public ProviderItem? ProviderItem { get; private set; }
 
     public long AmountMinor { get; private set; }
@@ -41,6 +45,22 @@ internal sealed class ProviderEventRow
     public DateTimeOffset? NextAttemptAt { get; private set; }
 
     public LeaseId? LeaseId { get; private set; }
+
+    public static ProviderEventRow Conflict(
+        EventId id,
+        ProviderId provider,
+        PaymentNotification notification,
+        DateTimeOffset now
+    )
+    {
+        var row = From(id, provider, notification, now);
+        row.Status = ProviderEventStatus.Review;
+        row.ReviewReason = Application.Payments.ReviewReason.ProviderOrderConflict;
+        row.ProcessedAt = now;
+        row.NextAttemptAt = null;
+
+        return row;
+    }
 
     public static ProviderEventRow From(
         EventId id,
@@ -78,6 +98,7 @@ internal sealed class ProviderEventRow
                     ? ProviderEventKind.ChargedBack
                     : ProviderEventKind.Refunded;
                 row.CheckoutId = reversed.CheckoutId;
+                row.RefundSequence = reversed.RefundSequence;
                 break;
         }
 
@@ -112,5 +133,5 @@ internal sealed class ProviderEventRow
     }
 
     private PaymentNotification.Reversed Reversal(Money amount, ReversalReason reason) =>
-        PaymentNotification.Reversed.Create(ProviderEventId, ProviderOrderId, amount, CheckoutId, reason);
+        PaymentNotification.Reversed.Create(ProviderEventId, ProviderOrderId, amount, CheckoutId, reason, RefundSequence);
 }

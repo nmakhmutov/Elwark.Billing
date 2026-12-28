@@ -117,6 +117,8 @@ public sealed class ProcessProviderEventsCommandHandlerTests
     {
         var handler = new ProcessProviderEventsCommandHandler(
             _scenario.Processor,
+            new Billing.Application.Payments.RefundChecks.RefundReconciliation(
+                [], _scenario.Checks, _scenario.Evidence, _scenario.Processor, _scenario.UnitOfWork, _scenario.Clock),
             _scenario.Events,
             _scenario.UnitOfWork,
             _scenario.Clock

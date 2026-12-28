@@ -72,6 +72,8 @@ internal sealed class ApiHost : IAsyncDisposable
         }
     }
 
+    public Task StopAsync() => _app.StopAsync(TestContext.Current.CancellationToken);
+
     public async ValueTask DisposeAsync()
     {
         _channel.Dispose();
@@ -106,6 +108,9 @@ internal sealed class ApiHost : IAsyncDisposable
 
     public Task<HttpResponseMessage> GetInternalAsync(string path) =>
         SendInternalAsync(new HttpRequestMessage(HttpMethod.Get, path));
+
+    public Elwark.Contracts.Identity.Events.V1.AccountEventsReceiverService.AccountEventsReceiverServiceClient
+        AccountEvents => new(_channel);
 
     public OperationsService.OperationsServiceClient Operations => new(_channel);
 

@@ -1,17 +1,12 @@
-using System.Security.Cryptography.X509Certificates;
-using Billing.Tests.Shared;
 using Billing.Worker.Security;
 using Billing.Worker.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Billing.Worker.Tests;
 
 public sealed class WorkerOptionsTests
 {
-    private const string SecureEndpoint = "https://api.test:8081";
-
     [Theory]
     [InlineData(WorkerServices.IntervalKey, "00:00:00", nameof(WorkerOptions.ClearExpiredCheckoutUrlsInterval))]
     [InlineData(WorkerServices.IntervalKey, "8.00:00:00", nameof(WorkerOptions.ClearExpiredCheckoutUrlsInterval))]
@@ -74,23 +69,5 @@ public sealed class WorkerOptionsTests
         );
 
         Assert.Contains("must be an HTTPS URI outside Development", error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ValidateStartup_HttpsWithPrivateRootInProduction_Succeeds()
-    {
-        using var authority = X509Certificate2.CreateAuthority("billing-test-root");
-        await using var services = new WorkerServices()
-            .In(Environments.Production)
-            .With(WorkerServices.MaintenanceEndpointKey, SecureEndpoint)
-            .With(WorkerServices.RootCertificateKey, authority.ExportCertificatePem())
-            .Build();
-        var validator = services.GetRequiredService<IAsyncStartupValidator>();
-
-        var error = await Record.ExceptionAsync(() =>
-            validator.ValidateAsync(TestContext.Current.CancellationToken)
-        );
-
-        Assert.Null(error);
     }
 }

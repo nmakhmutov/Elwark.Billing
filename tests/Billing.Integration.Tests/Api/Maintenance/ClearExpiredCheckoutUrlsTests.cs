@@ -24,7 +24,7 @@ public sealed class ClearExpiredCheckoutUrlsTests(PostgresFixture postgres) : Da
         Assert.Equal(
             [("expired-0", null), ("expired-1", null), ("live-0", CheckoutSeeding.Url)],
             (await Postgres.CheckoutsAsync())
-                .Select(checkout => (checkout.IdempotencyKey.Value, checkout.Url?.Value))
+                .Select(checkout => (checkout.IdempotencyKey?.Value, checkout.Url?.Value))
         );
     }
 

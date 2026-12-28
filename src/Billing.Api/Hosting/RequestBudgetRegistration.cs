@@ -13,8 +13,8 @@ internal static class RequestBudgetRegistration
     {
         internal void AddRequestBudgets()
         {
-            services.AddSingleton<IValidateOptions<TimeoutOptions>, TimeoutOptions.Validator>();
-            services.AddOptions<TimeoutOptions>().BindConfiguration(TimeoutOptions.SectionPath).ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<TimeoutOptions, TimeoutOptions.Validator>()
+                .BindConfiguration(TimeoutOptions.SectionPath);
             services.AddRequestTimeouts();
             services.AddOptions<RequestTimeoutOptions>().Configure<IOptions<TimeoutOptions>>((options, timeouts) =>
             {
@@ -41,10 +41,8 @@ internal static class RequestBudgetRegistration
 
         internal void AddRequestLimits()
         {
-            services.AddSingleton<IValidateOptions<RequestLimitOptions>, RequestLimitOptions.Validator>();
-            services.AddOptions<RequestLimitOptions>()
-                .BindConfiguration(RequestLimitOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<RequestLimitOptions, RequestLimitOptions.Validator>()
+                .BindConfiguration(RequestLimitOptions.SectionPath);
             services.AddOptions<KestrelServerOptions>().Configure<IOptions<RequestLimitOptions>>((options, limits) =>
                 options.Limits.MaxRequestBodySize = limits.Value.HttpBodyBytes
             );

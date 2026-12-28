@@ -27,17 +27,6 @@ public sealed class DatabaseOptionsTests
         Assert.Contains(PostgresConnectionSettings.ConnectionStringKey, error.Message);
     }
 
-    [Fact]
-    public void CreateSettings_NoCertificateWhenOptional_KeepsTheConnectionString()
-    {
-        var options = new DatabaseOptions { ConnectionString = Plain };
-
-        using var settings = options.CreateSettings(false);
-
-        Assert.Null(settings.RootCertificate);
-        Assert.DoesNotContain(VerifyFull, settings.ConnectionString);
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

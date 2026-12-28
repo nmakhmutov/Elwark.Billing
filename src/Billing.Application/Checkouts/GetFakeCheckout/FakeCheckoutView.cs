@@ -26,15 +26,17 @@ public sealed record FakeCheckoutView(
 
     public bool IsOpen => Status == CheckoutStatus.Completed || CanPay;
 
-    public bool CanRefund => Status == CheckoutStatus.Completed && !IsReversed;
+    public bool RefundPending { get; init; }
 
-    public static FakeCheckoutView From(StoredCheckout stored, bool reversed, DateTimeOffset now)
+    public bool CanRefund => Status == CheckoutStatus.Completed && !IsReversed && !RefundPending;
+
+    public static FakeCheckoutView From(FakeCheckoutDetails stored, bool reversed, DateTimeOffset now)
     {
-        var state = new CheckoutState(stored.Status, stored.Url, stored.ExpiresAt, now);
-        var declined = state.Status == CheckoutStatus.Failed && stored.DeclinedAt is not null;
+        var state = new CheckoutState(stored.Status, null, stored.ExpiresAt, now);
+        var declined = state.Status == CheckoutStatus.Failed && stored.Declined;
         var payable = !reversed
-            && stored.Url is not null
-            && stored.SupersededAt is null
+            && stored.HasUrl
+            && !stored.Superseded
             && now < stored.ExpiresAt
             && (state.Status == CheckoutStatus.Pending || declined);
 

@@ -33,11 +33,9 @@ internal static class WorkerRegistration
             services.AddOptions<MaintenanceOptions>()
                 .BindConfiguration(MaintenanceOptions.SectionPath)
                 .ValidateOnStart();
-            services.AddSingleton<IValidateOptions<MachineTokenOptions>, MachineTokenOptions.Validator>();
-            services.AddOptions<MachineTokenOptions>()
+            services.AddOptionsWithValidateOnStart<MachineTokenOptions, MachineTokenOptions.Validator>()
                 .BindConfiguration(MachineTokenOptions.SectionPath)
-                .ValidateDataAnnotations()
-                .ValidateOnStart();
+                .ValidateDataAnnotations();
             services.AddBillingWorkerHybridCache();
             services.AddSingleton<MaintenanceTransport>();
             services.AddSingleton<MachineTokenProvider>();

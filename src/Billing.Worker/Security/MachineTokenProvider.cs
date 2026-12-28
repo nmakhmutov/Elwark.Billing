@@ -86,11 +86,12 @@ internal sealed class MachineTokenProvider(
         try
         {
             var cached = await cache.GetOrCreateAsync(
-                CacheKey,
-                static _ => ValueTask.FromResult<MachineToken?>(null),
-                PeekOptions,
-                cancellationToken: cancellationToken
-            );
+                    CacheKey,
+                    static _ => ValueTask.FromResult<MachineToken?>(null),
+                    PeekOptions
+                )
+                .AsTask()
+                .WaitAsync(cancellationToken);
             if (cached?.Value == rejected)
                 await cache.RemoveAsync(CacheKey, cancellationToken);
         }

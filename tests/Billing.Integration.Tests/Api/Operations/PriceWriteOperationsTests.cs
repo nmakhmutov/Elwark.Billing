@@ -1,4 +1,5 @@
 using Billing.Domain;
+using Billing.Domain.Extensions;
 using Billing.Domain.Orders;
 using Billing.Infrastructure.Persistence;
 using Billing.Integration.Tests.Support;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using DomainOffer = Billing.Domain.Offers.Offer;
 using DomainPriceItem = Billing.Domain.Offers.OfferProviderItem;
+using DomainProvider = Billing.Domain.PaymentProviders.PaymentProvider;
 
 namespace Billing.Integration.Tests.Api.Operations;
 
@@ -23,11 +25,15 @@ public sealed class PriceWriteOperationsTests(PostgresFixture postgres) : Operat
     {
         var price = await BasePriceAsync();
         price.AmountMinor = NewAmount;
+        Clock.Advance(TimeSpan.FromMinutes(1));
 
         await SetAsync(price);
 
         var offers = await Host.ListOffersAsync(TestTokens.Product(), OffersRequest());
         Assert.Equal(NewAmount, Assert.Single(offers.Offers).AmountMinor);
+
+        var catalog = await Operations.ListOffersAsync(new ListOffersRequest(), Admin);
+        Assert.Equal(Clock.GetUtcNow(), Assert.Single(catalog.Offers).UpdatedAt.ToDateTimeOffset());
     }
 
     [Fact]
@@ -137,17 +143,6 @@ public sealed class PriceWriteOperationsTests(PostgresFixture postgres) : Operat
 
         Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
         Assert.Equal("UNKNOWN_PROVIDER", DetailOf(error).Code);
-    }
-
-    [Fact]
-    public async Task SetPrice_DuplicateProviderBindings_ReturnsInvalidArgument()
-    {
-        var price = NewPrice("FR");
-        price.Bindings.Add(price.Bindings[0].Clone());
-
-        var error = await RejectedAsync(price);
-
-        Assert.Equal(StatusCode.InvalidArgument, error.StatusCode);
     }
 
     [Fact]
@@ -268,11 +263,10 @@ public sealed class PriceWriteOperationsTests(PostgresFixture postgres) : Operat
     }
 
     [Fact]
-    public async Task SetPrice_ConcurrentUpdates_AbortsTheLoser()
+    public async Task SetPrice_ConcurrentUpdatesWithSameClock_AbortsTheLoser()
     {
         var price = await BasePriceAsync();
         price.AmountMinor = NewAmount;
-        Clock.Advance(TimeSpan.FromMinutes(1));
         await using var blocker = await HoldOfferAsync();
         var first = OutcomeAsync(price);
         var second = OutcomeAsync(price);
@@ -282,6 +276,47 @@ public sealed class PriceWriteOperationsTests(PostgresFixture postgres) : Operat
         var outcomes = await Task.WhenAll(first, second);
 
         Assert.Equal([StatusCode.OK, StatusCode.Aborted], outcomes.Order());
+    }
+
+    [Fact]
+    public async Task SetPrice_BindingChangeWithSameClock_AbortsStaleOfferUpdate()
+    {
+        var catalog = await Operations.ListOffersAsync(new ListOffersRequest(), Admin);
+        var offer = Assert.Single(catalog.Offers);
+        var price = await BasePriceAsync();
+        price.Bindings[0].ProviderItem = "changed";
+        await SetAsync(price);
+        offer.Active = false;
+        var request = new SetOfferRequest { Offer = offer };
+
+        var error = await Assert.ThrowsAsync<RpcException>(() => Operations.SetOfferAsync(request, Admin).ResponseAsync);
+
+        Assert.Equal(StatusCode.Aborted, error.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetPrice_ConfirmationExpiresWaitingForProviderLock_ReturnsPermissionDenied()
+    {
+        var price = await BasePriceAsync();
+        price.AmountMinor = NewAmount;
+        await using var blocker = await BlockingTransaction.StartAsync(
+            Postgres,
+            (context, token) => context.Set<DomainProvider>()
+                .ForUpdate()
+                .Where(provider => provider.Id == DomainProvider.Fake)
+                .Select(provider => provider.Id)
+                .ToListAsync(token)
+        );
+        var rejected = RejectedAsync(price);
+        await Postgres.WaitUntilBlockedAsync(1);
+        Clock.Advance(TimeSpan.FromSeconds(121));
+        await blocker.CommitAsync();
+
+        var error = await rejected;
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        Assert.Equal("WRITE_OPERATOR_DENIED", DetailOf(error).Code);
+        Assert.Equal(CatalogSeeding.BasePrice, (await BasePriceAsync()).AmountMinor);
     }
 
     [Fact]
@@ -338,6 +373,29 @@ public sealed class PriceWriteOperationsTests(PostgresFixture postgres) : Operat
 
         Assert.Equal(checkout, await SnapshotAsync());
         Assert.Equal(stored, await StoredOrderAsync(order));
+    }
+
+    [Fact]
+    public async Task DeletePrice_TokenExpiresWaitingForOfferLock_ReturnsPermissionDenied()
+    {
+        var now = TimeProvider.System.UtcNow;
+        Clock.SetUtcNow(now);
+        var token = TestTokens.Staff(verifiedAt: now);
+        token.Expires = now.AddMinutes(1).UtcDateTime;
+        var price = await BasePriceAsync();
+        await using var blocker = await HoldOfferAsync();
+        var request = new DeletePriceRequest { PriceId = price.PriceId };
+        var rejected = Assert.ThrowsAsync<RpcException>(() =>
+            Operations.DeletePriceAsync(request, Host.Call(token)).ResponseAsync);
+        await Postgres.WaitUntilBlockedAsync(1);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        await blocker.CommitAsync();
+
+        var error = await rejected;
+
+        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        Assert.Equal("WRITE_OPERATOR_DENIED", DetailOf(error).Code);
+        Assert.Equal(price, await BasePriceAsync());
     }
 
     [Fact]

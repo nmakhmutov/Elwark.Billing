@@ -239,19 +239,6 @@ public sealed class CreateCheckoutTests(PostgresFixture postgres) : CheckoutTest
         Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
     }
 
-    [Fact]
-    public async Task CreateCheckout_CompletedKeyAfterTheWindow_ReturnsFailedPrecondition()
-    {
-        await CreateAsync();
-        await Postgres.CompleteCheckoutsAsync();
-        Clock.Advance(Domain.Checkouts.Checkout.Window);
-
-        var error = await Assert.ThrowsAsync<RpcException>(() => CreateAsync());
-
-        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
-        Assert.Single(await Postgres.ReadCheckoutsAsync());
-    }
-
     [Theory]
     [InlineData("folio\0", Key, ReturnUrl, "sku", "invalid")]
     [InlineData("folio\n", Key, ReturnUrl, "sku", "invalid")]

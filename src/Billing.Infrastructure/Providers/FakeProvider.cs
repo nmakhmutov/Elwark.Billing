@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Billing.Infrastructure.Providers;
 
 internal sealed class FakeProvider(IOptions<FakeProviderOptions> options)
-    : IPaymentProvider, IPaymentRefunds, IPaymentSimulator
+    : IPaymentProvider, IPaymentSimulator
 {
     private const string Paid = "paid";
     private const string Declined = "declined";
@@ -17,8 +17,6 @@ internal sealed class FakeProvider(IOptions<FakeProviderOptions> options)
     public ProviderId Id => PaymentProvider.Fake;
 
     public bool IsCheckoutIdempotent => true;
-
-    public bool IsRefundIdempotent => true;
 
     public Task<ProviderCheckoutResult> CreateCheckoutAsync(
         ProviderCheckoutRequest request,
@@ -44,23 +42,13 @@ internal sealed class FakeProvider(IOptions<FakeProviderOptions> options)
         return PaymentNotification.Declined.Create(EventOf(order, Declined), order, amount, checkout, item);
     }
 
-    public PaymentNotification Refund(CheckoutId checkout, Money amount) =>
-        Refunding(checkout, OrderOf(checkout), amount);
-
-    public Task<ProviderRefundResult> RefundAsync(
-        ProviderRefundRequest request,
-        CancellationToken cancellationToken
-    )
-    {
-        var notification = Refunding(request.CheckoutId, request.ProviderOrderId, request.Amount);
-
-        return Task.FromResult<ProviderRefundResult>(ProviderRefundResult.Accepted.Create(notification));
-    }
+    public PaymentNotification Refund(CheckoutId checkout, ProviderOrderId payment, Money amount) =>
+        Refunding(checkout, payment, amount);
 
     private static PaymentNotification Refunding(CheckoutId checkout, ProviderOrderId order, Money amount) =>
         PaymentNotification.Reversed.Create(EventOf(order, Refunded), order, amount, checkout, ReversalReason.Refund);
 
-    private static ProviderOrderId OrderOf(CheckoutId checkout) =>
+    internal static ProviderOrderId OrderOf(CheckoutId checkout) =>
         new($"fake-{checkout}");
 
     private static ProviderEventId EventOf(ProviderOrderId order, string kind) =>

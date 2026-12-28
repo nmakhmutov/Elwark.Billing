@@ -1,3 +1,4 @@
+using Billing.Infrastructure.Persistence;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -7,6 +8,7 @@ namespace Billing.Infrastructure.Health;
 
 public static class HealthRegistration
 {
+    public const string HealthDataSourceKey = "health";
     public const string DatabaseCheckName = "database";
     public const string ReadyTag = "ready";
 
@@ -16,10 +18,19 @@ public static class HealthRegistration
     {
         internal void AddBillingHealthChecks()
         {
-            services.AddSingleton<IValidateOptions<HealthOptions>, HealthOptions.Validator>();
-            services.AddOptions<HealthOptions>()
-                .BindConfiguration(HealthOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<HealthOptions, HealthOptions.Validator>()
+                .BindConfiguration(HealthOptions.SectionPath);
+            services.AddKeyedSingleton(
+                HealthDataSourceKey,
+                (provider, _) => provider.GetRequiredService<PostgresConnectionSettings>().CreateDataSource(
+                    connection =>
+                    {
+                        connection.Pooling = false;
+                        connection.Timeout = 2;
+                        connection.CommandTimeout = 2;
+                    }
+                )
+            );
             services.AddSingleton<DatabaseHealthCheck>();
             services.AddKeyedSingleton(
                 DatabaseCheckName,

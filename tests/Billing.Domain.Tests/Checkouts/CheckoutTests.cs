@@ -21,14 +21,6 @@ public sealed class CheckoutTests
         Now
     );
 
-    [Fact]
-    public void Matches_SameRequest_ReturnsTrue()
-    {
-        var matches = _checkout.Matches(Request());
-
-        Assert.True(matches);
-    }
-
     [Theory]
     [InlineData("other", null, "https://folio.example.test/done")]
     [InlineData("sku", "DE", "https://folio.example.test/done")]

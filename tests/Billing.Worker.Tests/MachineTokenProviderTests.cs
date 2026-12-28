@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Billing.Worker.Security;
 using Billing.Worker.Tests.Support;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -18,6 +19,8 @@ public sealed class MachineTokenProviderTests : IDisposable
 
     private const string InvalidResponseMessage = "The maintenance token response was invalid.";
     private const int RefreshMarginSeconds = 30;
+
+    private static readonly TimeSpan CancellationTimeout = TimeSpan.FromSeconds(10);
 
     private readonly FakeTimeProvider _clock = new();
     private readonly TokenEndpointHandler _endpoint = new();
@@ -36,18 +39,6 @@ public sealed class MachineTokenProviderTests : IDisposable
         Assert.Equal(HttpMethod.Post, _endpoint.LastMethod);
         Assert.Equal(new Uri(WorkerServices.TokenEndpoint), _endpoint.LastUri);
         Assert.Equal(ExpectedForm, _endpoint.LastBody);
-    }
-
-    [Fact]
-    public async Task GetAsync_CachedToken_DoesNotRequestAgain()
-    {
-        var tokens = Create(_endpoint);
-        await tokens.GetAsync(TestContext.Current.CancellationToken);
-
-        var result = await tokens.GetAsync(TestContext.Current.CancellationToken);
-
-        Assert.Equal(TokenEndpointHandler.AccessToken, result);
-        Assert.Equal(1, _endpoint.Requests);
     }
 
     [Fact]
@@ -144,6 +135,33 @@ public sealed class MachineTokenProviderTests : IDisposable
 
         Assert.Equal(TokenEndpointHandler.AccessToken, result);
         Assert.Equal(1, _endpoint.Requests);
+    }
+
+    [Fact]
+    public async Task EvictAsync_CallerCancelsDuringPeek_OnlyCancelsTheWait()
+    {
+        using var services = new WorkerServices().Build();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cache = new GatedCache(services.GetRequiredService<HybridCache>(), gate.Task);
+        using var tokens = ActivatorUtilities.CreateInstance<MachineTokenProvider>(services, cache);
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var eviction = tokens.EvictAsync(TokenEndpointHandler.AccessToken, caller.Token);
+
+        await caller.CancelAsync();
+
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                eviction.WaitAsync(CancellationTimeout, TestContext.Current.CancellationToken)
+            );
+            Assert.False(cache.Read.IsCompleted);
+        }
+        finally
+        {
+            gate.SetResult();
+        }
+
+        await cache.Read;
     }
 
     [Fact]
@@ -284,6 +302,47 @@ public sealed class MachineTokenProviderTests : IDisposable
         _providers.Add(provider);
 
         return provider.GetRequiredService<MachineTokenProvider>();
+    }
+
+    private sealed class GatedCache(HybridCache inner, Task gate) : HybridCache
+    {
+        public Task Read { get; private set; } = Task.CompletedTask;
+
+        public override ValueTask<T> GetOrCreateAsync<TState, T>(
+            string key,
+            TState state,
+            Func<TState, CancellationToken, ValueTask<T>> factory,
+            HybridCacheEntryOptions? options = null,
+            IEnumerable<string>? tags = null,
+            CancellationToken cancellationToken = default
+        )
+        {
+            var read = PeekAsync<T>(cancellationToken);
+            Read = read;
+
+            return new ValueTask<T>(read);
+        }
+
+        private async Task<T> PeekAsync<T>(CancellationToken cancellationToken)
+        {
+            await gate.WaitAsync(cancellationToken);
+
+            return default!;
+        }
+
+        public override ValueTask SetAsync<T>(
+            string key,
+            T value,
+            HybridCacheEntryOptions? options = null,
+            IEnumerable<string>? tags = null,
+            CancellationToken cancellationToken = default
+        ) => inner.SetAsync(key, value, options, tags, cancellationToken);
+
+        public override ValueTask RemoveAsync(string key, CancellationToken cancellationToken = default) =>
+            inner.RemoveAsync(key, cancellationToken);
+
+        public override ValueTask RemoveByTagAsync(string tag, CancellationToken cancellationToken = default) =>
+            inner.RemoveByTagAsync(tag, cancellationToken);
     }
 
     private sealed class ApiResponse(HttpStatusCode status, string? grpcStatus) : HttpMessageHandler

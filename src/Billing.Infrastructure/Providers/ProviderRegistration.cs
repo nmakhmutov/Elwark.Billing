@@ -2,7 +2,6 @@ using Billing.Application.Checkouts;
 using Billing.Application.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 
 namespace Billing.Infrastructure.Providers;
 
@@ -15,20 +14,19 @@ internal static class ProviderRegistration
             services.AddSingleton(provider => new CheckoutPolicy(
                 provider.GetRequiredService<IHostEnvironment>().IsDevelopment()
             ));
+            services.AddScoped<ICheckoutClosure, FakeCheckoutClosure>();
             if (!fake)
                 return;
 
-            services.AddSingleton<IValidateOptions<FakeProviderOptions>, FakeProviderOptions.Validator>();
-            services.AddOptions<FakeProviderOptions>()
-                .BindConfiguration(FakeProviderOptions.SectionPath)
-                .ValidateOnStart();
-            services.AddSingleton<IValidateOptions<FakeWebhookOptions>, FakeWebhookOptions.Validator>();
-            services.AddOptions<FakeWebhookOptions>()
-                .BindConfiguration(FakeWebhookOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<FakeProviderOptions, FakeProviderOptions.Validator>()
+                .BindConfiguration(FakeProviderOptions.SectionPath);
+            services.AddOptionsWithValidateOnStart<FakeWebhookOptions, FakeWebhookOptions.Validator>()
+                .BindConfiguration(FakeWebhookOptions.SectionPath);
             services.AddSingleton<FakeProvider>();
             services.AddSingleton<IPaymentProvider>(provider => provider.GetRequiredService<FakeProvider>());
-            services.AddSingleton<IPaymentRefunds>(provider => provider.GetRequiredService<FakeProvider>());
+            services.AddScoped<FakeRefundProvider>();
+            services.AddScoped<IPaymentRefunds>(provider => provider.GetRequiredService<FakeRefundProvider>());
+            services.AddScoped<IPaymentRefundStatus>(provider => provider.GetRequiredService<FakeRefundProvider>());
             services.AddSingleton<IPaymentSimulator>(provider => provider.GetRequiredService<FakeProvider>());
             services.AddSingleton<IPaymentWebhook, FakeWebhook>();
         }

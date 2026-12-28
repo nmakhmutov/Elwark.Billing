@@ -14,10 +14,8 @@ internal static class AuthenticationRegistration
     {
         internal void AddTokenAuthentication()
         {
-            services.AddSingleton<IValidateOptions<IdentityOptions>, IdentityOptions.Validator>();
-            services.AddOptions<IdentityOptions>()
-                .BindConfiguration(IdentityOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<IdentityOptions, IdentityOptions.Validator>()
+                .BindConfiguration(IdentityOptions.SectionPath);
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer();
             services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -36,7 +34,8 @@ internal static class AuthenticationRegistration
                         [
                             BillingPolicies.MachineAudience,
                             BillingPolicies.StaffAudience,
-                            BillingPolicies.MaintenanceAudience
+                            BillingPolicies.MaintenanceAudience,
+                            BillingPolicies.AccountEventsAudience
                         ],
                         IgnoreTrailingSlashWhenValidatingAudience = false,
                         ValidateIssuerSigningKey = true,

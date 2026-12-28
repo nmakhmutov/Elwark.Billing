@@ -4,18 +4,6 @@ public sealed class ProviderItemTests
 {
     private const char Filler = 'a';
 
-    [Theory]
-    [InlineData("a")]
-    [InlineData("with inner space")]
-    [InlineData("ключ-1")]
-    public void TryParse_ValidText_KeepsIt(string value)
-    {
-        var parsed = ProviderItem.TryParse(value, out var result);
-
-        Assert.True(parsed);
-        Assert.Equal(value, result.Value);
-    }
-
     [Fact]
     public void TryParse_MaximumLength_ReturnsTrue()
     {

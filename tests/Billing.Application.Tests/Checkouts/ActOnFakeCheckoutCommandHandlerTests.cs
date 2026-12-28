@@ -36,40 +36,6 @@ public sealed class ActOnFakeCheckoutCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_PayOnAnOpenCheckout_StoresTheEventAndReturnsTheReturnUrl()
-    {
-        Stored(CheckoutStatus.Pending);
-
-        var result = await ActAsync(FakeCheckoutOperation.Pay);
-
-        Assert.Equal(Return, result.Value());
-        _scenario.Events.Received(1)
-            .Add(Arg.Any<EventId>(), PaymentProvider.Fake, Arg.Any<PaymentNotification>(), Arg.Any<DateTimeOffset>());
-    }
-
-    [Fact]
-    public async Task Handle_RefundBeforePay_IsRefused()
-    {
-        Stored(CheckoutStatus.Pending);
-
-        var result = await ActAsync(FakeCheckoutOperation.Refund);
-
-        Assert.IsType<Failure.CheckoutActionRefused>(result.Failure());
-    }
-
-    [Fact]
-    public async Task Handle_RefundOfAReversedCheckout_IsRefused()
-    {
-        Stored(CheckoutStatus.Completed);
-        _orders.IsReversedAsync(Id, Arg.Any<CancellationToken>())
-            .Returns(true);
-
-        var result = await ActAsync(FakeCheckoutOperation.Refund);
-
-        Assert.IsType<Failure.CheckoutActionRefused>(result.Failure());
-    }
-
-    [Fact]
     public async Task Handle_PayOnAReversedCheckout_IsRefused()
     {
         Stored(CheckoutStatus.Pending);

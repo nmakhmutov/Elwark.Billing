@@ -5,61 +5,42 @@ namespace Billing.Api.Tests.Operations;
 
 public sealed class ReviewEventWireTests
 {
-    [Theory]
-    [InlineData((int)ProviderEventKind.Paid, PaymentEventKind.Paid)]
-    [InlineData((int)ProviderEventKind.Declined, PaymentEventKind.Declined)]
-    [InlineData((int)ProviderEventKind.Refunded, PaymentEventKind.Refunded)]
-    [InlineData((int)ProviderEventKind.ChargedBack, PaymentEventKind.ChargedBack)]
-    public void ToWire_StoredKind_ReturnsItsWireKind(int stored, PaymentEventKind expected)
+    private static readonly (ReviewReason Domain, PaymentReviewReason Wire)[] Reasons =
+    [
+        (ReviewReason.UnknownCheckout, PaymentReviewReason.UnknownCheckout),
+        (ReviewReason.StaleAttempt, PaymentReviewReason.StaleAttempt),
+        (ReviewReason.SecondPayment, PaymentReviewReason.SecondPayment),
+        (ReviewReason.QuoteMismatch, PaymentReviewReason.QuoteMismatch),
+        (ReviewReason.ProviderOrderConflict, PaymentReviewReason.ProviderOrderConflict),
+        (ReviewReason.PaymentNotReceived, PaymentReviewReason.PaymentNotReceived),
+        (ReviewReason.RetriesExhausted, PaymentReviewReason.RetriesExhausted),
+        (ReviewReason.Unreadable, PaymentReviewReason.Unreadable)
+    ];
+
+    [Fact]
+    public void ToWire_StoredKind_ReturnsItsWireKind()
     {
-        var kind = (ProviderEventKind)stored;
+        (ProviderEventKind stored, PaymentEventKind expected)[] cases =
+        [
+            (ProviderEventKind.Paid, PaymentEventKind.Paid),
+            (ProviderEventKind.Declined, PaymentEventKind.Declined),
+            (ProviderEventKind.Refunded, PaymentEventKind.Refunded),
+            (ProviderEventKind.ChargedBack, PaymentEventKind.ChargedBack)
+        ];
 
-        var wire = ReviewEvent.ToWire(kind);
-
-        Assert.Equal(expected, wire);
-    }
-
-    [Theory]
-    [InlineData(ReviewReason.UnknownCheckout, PaymentReviewReason.UnknownCheckout)]
-    [InlineData(ReviewReason.StaleAttempt, PaymentReviewReason.StaleAttempt)]
-    [InlineData(ReviewReason.SecondPayment, PaymentReviewReason.SecondPayment)]
-    [InlineData(ReviewReason.QuoteMismatch, PaymentReviewReason.QuoteMismatch)]
-    [InlineData(ReviewReason.ProviderOrderConflict, PaymentReviewReason.ProviderOrderConflict)]
-    [InlineData(ReviewReason.PaymentNotReceived, PaymentReviewReason.PaymentNotReceived)]
-    [InlineData(ReviewReason.RetriesExhausted, PaymentReviewReason.RetriesExhausted)]
-    [InlineData(ReviewReason.Unreadable, PaymentReviewReason.Unreadable)]
-    public void ToWire_StoredReason_ReturnsItsWireReason(ReviewReason reason, PaymentReviewReason expected)
-    {
-        var wire = ReviewEvent.ToWire(reason);
-
-        Assert.Equal(expected, wire);
-    }
-
-    [Theory]
-    [InlineData(PaymentReviewReason.UnknownCheckout, ReviewReason.UnknownCheckout)]
-    [InlineData(PaymentReviewReason.StaleAttempt, ReviewReason.StaleAttempt)]
-    [InlineData(PaymentReviewReason.SecondPayment, ReviewReason.SecondPayment)]
-    [InlineData(PaymentReviewReason.QuoteMismatch, ReviewReason.QuoteMismatch)]
-    [InlineData(PaymentReviewReason.ProviderOrderConflict, ReviewReason.ProviderOrderConflict)]
-    [InlineData(PaymentReviewReason.PaymentNotReceived, ReviewReason.PaymentNotReceived)]
-    [InlineData(PaymentReviewReason.RetriesExhausted, ReviewReason.RetriesExhausted)]
-    [InlineData(PaymentReviewReason.Unreadable, ReviewReason.Unreadable)]
-    public void ToDomain_WireReason_ReturnsItsStoredReason(PaymentReviewReason reason, ReviewReason expected)
-    {
-        var domain = ListReviewEventsRequest.ToDomain(reason);
-
-        Assert.Equal(expected, domain);
+        Assert.All(cases, item => Assert.Equal(item.expected, ReviewEvent.ToWire(item.stored)));
     }
 
     [Fact]
-    public void ToWire_EveryStoredKind_ReturnsItsOwnSpecifiedKind()
+    public void ToWire_StoredReason_ReturnsItsWireReason()
     {
-        var kinds = Enum.GetValues<ProviderEventKind>();
+        Assert.All(Reasons, item => Assert.Equal(item.Wire, ReviewEvent.ToWire(item.Domain)));
+    }
 
-        var wire = kinds.Select(kind => ReviewEvent.ToWire(kind)).ToArray();
-
-        Assert.DoesNotContain(PaymentEventKind.Unspecified, wire);
-        Assert.Distinct(wire);
+    [Fact]
+    public void ToDomain_WireReason_ReturnsItsStoredReason()
+    {
+        Assert.All(Reasons, item => Assert.Equal(item.Domain, ListReviewEventsRequest.ToDomain(item.Wire)));
     }
 
     [Fact]

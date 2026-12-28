@@ -11,10 +11,8 @@ internal static class IngressRegistration
     {
         internal void AddIngress()
         {
-            services.AddSingleton<IValidateOptions<IngressOptions>, IngressOptions.Validator>();
-            services.AddOptions<IngressOptions>()
-                .BindConfiguration(IngressOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<IngressOptions, IngressOptions.Validator>()
+                .BindConfiguration(IngressOptions.SectionPath);
 
             services.AddOptions<ForwardedHeadersOptions>()
                 .Configure<IConfiguration, IOptions<IngressOptions>>((options, configuration, ingress) =>

@@ -13,6 +13,13 @@ public interface IOutboxRepository
         CancellationToken cancellationToken
     );
 
+    Task<IReadOnlyList<EventId>> RetainedAsync(
+        IReadOnlyList<EventId> ids,
+        LeaseId lease,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    );
+
     Task<bool> RemoveAsync(EventId id, LeaseId lease, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task<bool> RescheduleAsync(

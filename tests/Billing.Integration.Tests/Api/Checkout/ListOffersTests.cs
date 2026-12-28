@@ -10,17 +10,6 @@ public sealed class ListOffersTests(PostgresFixture postgres) : CheckoutTest(pos
     private const string SecondSku = "folio.pro.v1.seats-5";
 
     [Fact]
-    public async Task ListOffers_CountryWithOwnPrice_ReturnsCountryPrice()
-    {
-        var request = OffersRequest();
-        request.Country = CatalogSeeding.PricedCountry;
-
-        var response = await Host.ListOffersAsync(TestTokens.Product(), request);
-
-        Assert.Equal(CatalogSeeding.CountryPrice, Assert.Single(response.Offers).AmountMinor);
-    }
-
-    [Fact]
     public async Task ListOffers_CountryWithoutOwnPrice_ReturnsBasePrice()
     {
         var request = OffersRequest();

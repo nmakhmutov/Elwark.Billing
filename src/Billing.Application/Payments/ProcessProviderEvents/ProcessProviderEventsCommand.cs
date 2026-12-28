@@ -1,3 +1,4 @@
+using Billing.Application.Payments.RefundChecks;
 using Billing.Domain.Extensions;
 using Mediator;
 
@@ -7,6 +8,7 @@ public sealed record ProcessProviderEventsCommand : ICommand<Result<ProviderEven
 
 internal sealed class ProcessProviderEventsCommandHandler(
     ProviderEventProcessor processor,
+    RefundReconciliation refunds,
     IProviderEventRepository events,
     IUnitOfWork unitOfWork,
     TimeProvider clock
@@ -53,6 +55,8 @@ internal sealed class ProcessProviderEventsCommandHandler(
             claimedCount = batch.Count;
         } while (claimedCount == BatchSize && clock.UtcNow - started < RunBudget);
 
-        return new Success<ProviderEventsRun>(new ProviderEventsRun(processed, deferred));
+        var reconciled = await refunds.RunAsync(cancellationToken);
+
+        return reconciled.Map(run => new ProviderEventsRun(processed + run.Processed, deferred + run.RetryScheduled));
     }
 }

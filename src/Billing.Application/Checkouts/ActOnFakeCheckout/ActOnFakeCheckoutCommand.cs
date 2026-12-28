@@ -32,11 +32,11 @@ internal sealed class ActOnFakeCheckoutCommandHandler(
             return new Failure.CheckoutNotFound();
 
         var reversed = await orders.IsReversedAsync(command.Id, cancellationToken);
-        var view = FakeCheckoutView.From(stored, reversed, clock.UtcNow);
+        var view = FakeCheckoutView.From(FakeCheckoutDetails.From(stored), reversed, clock.UtcNow);
         var allowed = command.Operation switch
         {
             FakeCheckoutOperation.Pay or FakeCheckoutOperation.Decline => view.CanPay,
-            FakeCheckoutOperation.Refund => view.CanRefund,
+            FakeCheckoutOperation.Refund => view.CanRefund && stored.ProviderOrderId is not null,
             _ => false
         };
         if (!allowed)
@@ -46,9 +46,14 @@ internal sealed class ActOnFakeCheckoutCommandHandler(
         {
             FakeCheckoutOperation.Pay => simulator.Pay(command.Id, stored.ProviderItem, stored.Price),
             FakeCheckoutOperation.Decline => simulator.Decline(command.Id, stored.ProviderItem, stored.Price),
-            _ => simulator.Refund(command.Id, stored.Price)
+            _ => simulator.Refund(command.Id, stored.ProviderOrderId!.Value, stored.Price)
         };
-        var accepted = await processor.AcceptAsync(PaymentProvider.Fake, notification, cancellationToken);
+        var accepted = await processor.AcceptAsync(
+            PaymentProvider.Fake,
+            notification,
+            cancellationToken,
+            requireActiveCheckout: true
+        );
 
         return accepted.Map(_ => stored.ReturnUrl);
     }

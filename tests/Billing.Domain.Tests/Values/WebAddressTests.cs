@@ -6,50 +6,54 @@ public sealed class WebAddressTests
 {
     private const string Prefix = "https://pay.example.test/";
 
-    [Theory]
-    [InlineData("https://pay.example.test/session?id=1#top")]
-    [InlineData("HTTPS://PAY.example.test/")]
-    [InlineData("https://xn--e1afmkfd.example.test/")]
-    [InlineData("https://pay.example.test./")]
-    [InlineData("https://pay.example.test/%D0%BF")]
-    [InlineData("http://localhost:3000/")]
-    [InlineData("http://127.0.0.1:3000/")]
-    [InlineData("http://[::1]:3000/")]
-    public void TryParse_AllowedAddress_ReturnsTrue(string value)
+    [Fact]
+    public void TryParse_AllowedAddress_ReturnsTrue()
     {
-        var parsed = WebAddress.TryParse(value, out _);
+        string[] cases =
+        [
+            "https://pay.example.test/session?id=1#top",
+            "HTTPS://PAY.example.test/",
+            "https://xn--e1afmkfd.example.test/",
+            "https://pay.example.test./",
+            "https://pay.example.test/%D0%BF",
+            "http://localhost:3000/",
+            "http://127.0.0.1:3000/",
+            "http://[::1]:3000/"
+        ];
 
-        Assert.True(parsed);
+        Assert.All(cases, value => Assert.True(WebAddress.TryParse(value, out _)));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData(" https://pay.example.test/")]
-    [InlineData("https://pay.example.test/a b")]
-    [InlineData("https://pay.example.test/\0")]
-    [InlineData("https://pay.example.test/\n")]
-    [InlineData("https://pay.example.test\\@attacker.test/")]
-    [InlineData("https://user@pay.example.test/")]
-    [InlineData("https:///path")]
-    [InlineData("https:pay.example.test")]
-    [InlineData("/relative")]
-    [InlineData("ftp://pay.example.test/")]
-    [InlineData("javascript:alert(1)")]
-    [InlineData("http://pay.example.test/")]
-    [InlineData("http://localhost./")]
-    [InlineData("http://localhost.attacker.test/")]
-    [InlineData("https://pay%2Eexample.test/")]
-    [InlineData("https://%D0%BF.example.test/")]
-    [InlineData("https://пример.test/")]
-    [InlineData("https://ｐay.example.test/")]
-    [InlineData("https://pay。example。test/")]
-    public void TryParse_UnsafeAddress_ReturnsFalse(string? value)
+    [Fact]
+    public void TryParse_UnsafeAddress_ReturnsFalse()
     {
-        var parsed = WebAddress.TryParse(value, out _);
+        string?[] cases =
+        [
+            null,
+            "",
+            " ",
+            " https://pay.example.test/",
+            "https://pay.example.test/a b",
+            "https://pay.example.test/\0",
+            "https://pay.example.test/\n",
+            "https://pay.example.test\\@attacker.test/",
+            "https://user@pay.example.test/",
+            "https:///path",
+            "https:pay.example.test",
+            "/relative",
+            "ftp://pay.example.test/",
+            "javascript:alert(1)",
+            "http://pay.example.test/",
+            "http://localhost./",
+            "http://localhost.attacker.test/",
+            "https://pay%2Eexample.test/",
+            "https://%D0%BF.example.test/",
+            "https://пример.test/",
+            "https://ｐay.example.test/",
+            "https://pay。example。test/"
+        ];
 
-        Assert.False(parsed);
+        Assert.All(cases, value => Assert.False(WebAddress.TryParse(value, out _)));
     }
 
     [Fact]
@@ -82,16 +86,18 @@ public sealed class WebAddressTests
         Assert.False(parsed);
     }
 
-    [Theory]
-    [InlineData("https://пример.test/", true)]
-    [InlineData("https://xn--e1afmkfd.test/", false)]
-    [InlineData("https://pay.example.test/пример", false)]
-    [InlineData("not an address", false)]
-    public void NeedsPunycode_Address_TellsAboutTheHost(string value, bool expected)
+    [Fact]
+    public void NeedsPunycode_Address_TellsAboutTheHost()
     {
-        var needs = WebAddress.NeedsPunycode(value);
+        (string value, bool expected)[] cases =
+        [
+            ("https://пример.test/", true),
+            ("https://xn--e1afmkfd.test/", false),
+            ("https://pay.example.test/пример", false),
+            ("not an address", false)
+        ];
 
-        Assert.Equal(expected, needs);
+        Assert.All(cases, item => Assert.Equal(item.expected, WebAddress.NeedsPunycode(item.value)));
     }
 
     [Fact]
@@ -118,44 +124,60 @@ public sealed class WebAddressTests
         Assert.Throws<ArgumentException>(create);
     }
 
-    [Theory]
-    [InlineData("https://pay.example.test./done")]
-    [InlineData("https://pay.example.test:8443/done")]
-    [InlineData("https://xn--e1afmkfd.example.test/done")]
-    public void Contains_LookAlikeOrigin_ReturnsFalse(string url)
+    [Fact]
+    public void Contains_LookAlikeOrigin_ReturnsFalse()
     {
-        WebOrigin.TryParse("https://pay.example.test", out var origin);
+        string[] cases =
+        [
+            "https://pay.example.test./done",
+            "https://pay.example.test:8443/done",
+            "https://xn--e1afmkfd.example.test/done"
+        ];
 
-        var contains = origin!.Contains(new ReturnUrl(url));
+        Assert.All(cases, url =>
+        {
+            WebOrigin.TryParse("https://pay.example.test", out var origin);
 
-        Assert.False(contains);
+            var contains = origin!.Contains(new ReturnUrl(url));
+
+            Assert.False(contains);
+        });
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("https://пример.test")]
-    [InlineData("https://pay%2Eexample.test")]
-    [InlineData("https://pay.example.test/#top")]
-    [InlineData("https://user@pay.example.test")]
-    [InlineData("https://pay.example.test ")]
-    [InlineData("http://pay.example.test")]
-    public void TryParse_UnsafeOrigin_ReturnsFalse(string? value)
+    [Fact]
+    public void TryParse_UnsafeOrigin_ReturnsFalse()
     {
-        var parsed = WebOrigin.TryParse(value, out _);
+        string?[] cases =
+        [
+            null,
+            "",
+            "https://пример.test",
+            "https://pay%2Eexample.test",
+            "https://pay.example.test/#top",
+            "https://user@pay.example.test",
+            "https://pay.example.test ",
+            "http://pay.example.test"
+        ];
 
-        Assert.False(parsed);
+        Assert.All(cases, value => Assert.False(WebOrigin.TryParse(value, out _)));
     }
 
-    [Theory]
-    [InlineData("https://pay.example.test", true)]
-    [InlineData("https://pay.example.test/", true)]
-    [InlineData("https://xn--e1afmkfd.test", true)]
-    [InlineData("http://localhost:3000", false)]
-    public void TryParse_AllowedOrigin_ReportsItsSecurity(string value, bool secure)
+    [Fact]
+    public void TryParse_AllowedOrigin_ReportsItsSecurity()
     {
-        WebOrigin.TryParse(value, out var origin);
+        (string value, bool secure)[] cases =
+        [
+            ("https://pay.example.test", true),
+            ("https://pay.example.test/", true),
+            ("https://xn--e1afmkfd.test", true),
+            ("http://localhost:3000", false)
+        ];
 
-        Assert.Equal(secure, origin?.IsSecure);
+        Assert.All(cases, item =>
+        {
+            WebOrigin.TryParse(item.value, out var origin);
+
+            Assert.Equal(item.secure, origin?.IsSecure);
+        });
     }
 }

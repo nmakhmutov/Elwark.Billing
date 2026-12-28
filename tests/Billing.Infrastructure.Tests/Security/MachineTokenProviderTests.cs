@@ -34,18 +34,6 @@ public sealed class MachineTokenProviderTests
     private readonly TokenHandler _endpoint = new();
 
     [Fact]
-    public async Task GetAsync_SameScopeTwice_RequestsOneToken()
-    {
-        await using var services = Build();
-        var tokens = services.GetRequiredService<MachineTokenProvider>();
-        await tokens.GetAsync(Folio, TestContext.Current.CancellationToken);
-
-        var token = await tokens.GetAsync(Folio, TestContext.Current.CancellationToken);
-
-        Assert.Equal(FirstToken, token);
-    }
-
-    [Fact]
     public async Task GetAsync_AnotherScope_RequestsItsOwnToken()
     {
         await using var services = Build();

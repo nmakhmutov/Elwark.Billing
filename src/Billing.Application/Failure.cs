@@ -51,6 +51,8 @@ public closed record Failure(FailureKind Kind, string Code)
 
     public sealed record SkuNotFound() : Failure(new FailureKind.Missing(), "sku-not-found");
 
+    public sealed record AccountDeleted() : Failure(new FailureKind.Precondition(), "account-deleted");
+
     public sealed record CheckoutNotFound() : Failure(new FailureKind.Missing(), "checkout-not-found");
 
     public sealed record ReceiptNotFound() : Failure(new FailureKind.Missing(), "receipt-not-found");
@@ -76,11 +78,18 @@ public closed record Failure(FailureKind Kind, string Code)
 
     public sealed record EventNotInReview() : Failure(new FailureKind.Precondition(), "event-not-in-review");
 
+    public sealed record EventConflictsWithRejection()
+        : Failure(new FailureKind.Precondition(), "event-conflicts-with-rejection");
+
     public sealed record EventUnreadable() : Failure(new FailureKind.Precondition(), "event-unreadable");
 
     public sealed record RefundRejected() : Failure(new FailureKind.Precondition(), "refund-rejected");
 
     public sealed record RefundPending() : Failure(new FailureKind.Precondition(), "refund-pending");
+
+    public sealed record RefundOperatorDenied() : Failure(new FailureKind.Forbidden(), "refund-operator-denied");
+
+    public sealed record WriteOperatorDenied() : Failure(new FailureKind.Forbidden(), "write-operator-denied");
 
     public sealed record CheckoutExpired() : Failure(new FailureKind.Precondition(), "checkout-expired");
 

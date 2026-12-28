@@ -20,6 +20,7 @@ public sealed class ProductTransportTests : IDisposable
     private const string Scope = "folio.billing-events.receive";
     private const string AnotherServerName = "other.example.test";
 
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PingDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PingTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ConnectionLifetime = TimeSpan.FromMinutes(5);
@@ -117,8 +118,8 @@ public sealed class ProductTransportTests : IDisposable
         using var channels = Plaintext(product.Address);
         var client = channels.For(new ProductId(TestProducts.Folio)).Client;
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var call = client.HandleBillingEventAsync(Request(), cancellationToken: caller.Token);
-        await product.FirstReceived;
+        using var call = client.HandleBillingEventAsync(Request(), cancellationToken: caller.Token);
+        await product.FirstReceived.WaitAsync(Patience, TestContext.Current.CancellationToken);
 
         await caller.CancelAsync();
 

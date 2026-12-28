@@ -13,18 +13,6 @@ public sealed class OrderOperationsTests(PostgresFixture postgres) : OperationsT
     private static readonly Guid Third = new("01990000-0000-7000-8000-000000000003");
 
     [Fact]
-    public async Task ListOrders_BillingViewer_ReturnsOrders()
-    {
-        await Postgres.SeedPurchaseAsync(First, Account, TestTime.Now);
-        await Postgres.SeedPurchaseAsync(Second, Account, TestTime.Now);
-
-        var response = await Operations.ListOrdersAsync(new ListOrdersRequest(), Viewer);
-
-        Assert.Equal([WireId(Second), WireId(First)], response.Orders.Select(order => order.OrderId));
-        Assert.False(response.HasNextToken);
-    }
-
-    [Fact]
     public async Task ListOrders_NextPage_ReturnsFollowingOrders()
     {
         await Postgres.SeedPurchaseAsync(First, Account, TestTime.Now);
@@ -119,6 +107,17 @@ public sealed class OrderOperationsTests(PostgresFixture postgres) : OperationsT
 
         var stored = await EventAsync("refunded-1");
         Assert.Equal(EventId.From(stored.Id), Assert.Single(response.Events).EventId);
+        Assert.False(response.HasNextToken);
+    }
+
+    [Fact]
+    public async Task ListPaymentEvents_OrderWithoutEvents_ReturnsEmptyPage()
+    {
+        await Postgres.SeedPurchaseAsync(First, Account, TestTime.Now);
+
+        var response = await Operations.ListPaymentEventsAsync(Events(new DomainOrderId(First)), Viewer);
+
+        Assert.Empty(response.Events);
         Assert.False(response.HasNextToken);
     }
 

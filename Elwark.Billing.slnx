@@ -4,6 +4,7 @@
     <Project Path="src/Billing.Application/Billing.Application.csproj" />
     <Project Path="src/Billing.Infrastructure/Billing.Infrastructure.csproj" />
     <Project Path="src/Billing.Api/Billing.Api.csproj" />
+    <Project Path="src/Billing.Cli/Billing.Cli.csproj" />
     <Project Path="src/Billing.Worker/Billing.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -11,6 +12,7 @@
     <Project Path="tests/Billing.Application.Tests/Billing.Application.Tests.csproj" />
     <Project Path="tests/Billing.Infrastructure.Tests/Billing.Infrastructure.Tests.csproj" />
     <Project Path="tests/Billing.Api.Tests/Billing.Api.Tests.csproj" />
+    <Project Path="tests/Billing.Cli.Tests/Billing.Cli.Tests.csproj" />
     <Project Path="tests/Billing.Worker.Tests/Billing.Worker.Tests.csproj" />
     <Project Path="tests/Billing.Integration.Tests/Billing.Integration.Tests.csproj" />
   </Folder>

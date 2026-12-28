@@ -1,5 +1,11 @@
+using Billing.Application.AccountEvents;
 using Billing.Application.Maintenance.ClearExpiredCheckoutUrls;
+using Billing.Application.Payments;
+using Billing.Application.Providers;
+using Billing.Application.Tests.Support;
+using Billing.Domain;
 using Microsoft.Extensions.Time.Testing;
+using NSubstitute;
 
 namespace Billing.Application.Tests.Maintenance;
 
@@ -9,12 +15,19 @@ public sealed class ClearExpiredCheckoutUrlsCommandHandlerTests
     private const int Remainder = 3;
 
     private readonly FakeTimeProvider _clock = new();
+    private readonly IAccountSettlementRepository _settlements = Substitute.For<IAccountSettlementRepository>();
 
     [Fact]
     public async Task Handle_FullBatch_ClaimsFurtherBatchesAndReturnsTheTotal()
     {
         var repository = new Repository(BatchSize, BatchSize, Remainder);
-        var handler = new ClearExpiredCheckoutUrlsCommandHandler(repository, new UnitOfWork(), _clock);
+        var handler = new ClearExpiredCheckoutUrlsCommandHandler(
+            repository,
+            _settlements,
+            [],
+            new FakeUnitOfWork(),
+            _clock
+        );
 
         var result = await handler.Handle(new ClearExpiredCheckoutUrlsCommand(), TestContext.Current.CancellationToken);
 
@@ -26,7 +39,13 @@ public sealed class ClearExpiredCheckoutUrlsCommandHandlerTests
     public async Task Handle_ShortBatch_ClaimsOnceWithTheClockTimeAndTheBatchLimit()
     {
         var repository = new Repository(Remainder);
-        var handler = new ClearExpiredCheckoutUrlsCommandHandler(repository, new UnitOfWork(), _clock);
+        var handler = new ClearExpiredCheckoutUrlsCommandHandler(
+            repository,
+            _settlements,
+            [],
+            new FakeUnitOfWork(),
+            _clock
+        );
 
         await handler.Handle(new ClearExpiredCheckoutUrlsCommand(), TestContext.Current.CancellationToken);
 
@@ -38,7 +57,13 @@ public sealed class ClearExpiredCheckoutUrlsCommandHandlerTests
     {
         const int Cap = ClearExpiredCheckoutUrlsCommandHandler.MaximumBatches;
         var repository = new Repository([.. Enumerable.Repeat(BatchSize, Cap + 1)]);
-        var handler = new ClearExpiredCheckoutUrlsCommandHandler(repository, new UnitOfWork(), _clock);
+        var handler = new ClearExpiredCheckoutUrlsCommandHandler(
+            repository,
+            _settlements,
+            [],
+            new FakeUnitOfWork(),
+            _clock
+        );
 
         var result = await handler.Handle(new ClearExpiredCheckoutUrlsCommand(), TestContext.Current.CancellationToken);
 
@@ -49,12 +74,43 @@ public sealed class ClearExpiredCheckoutUrlsCommandHandlerTests
     [Fact]
     public async Task Handle_ConflictedTransaction_ReturnsConcurrentUpdate()
     {
-        var unitOfWork = new UnitOfWork { Conflicts = true };
-        var handler = new ClearExpiredCheckoutUrlsCommandHandler(new Repository(Remainder), unitOfWork, _clock);
+        var unitOfWork = new FakeUnitOfWork { LosesPlainCommits = true };
+        var handler = new ClearExpiredCheckoutUrlsCommandHandler(
+            new Repository(Remainder),
+            _settlements,
+            [],
+            unitOfWork,
+            _clock
+        );
 
         var result = await handler.Handle(new ClearExpiredCheckoutUrlsCommand(), TestContext.Current.CancellationToken);
 
         Assert.IsType<Failure.ConcurrentUpdate>(result.Match<object>(value => value, failure => failure));
+    }
+
+    [Fact]
+    public async Task Handle_ProviderTimeout_FinishesWithoutUnpaidConfirmation()
+    {
+        var checkout = new ClosingCheckout(CheckoutId.New(), new ProviderId("provider"));
+        var claim = new AccountSettlement(new AccountId(42), LeaseId.New(), [checkout]);
+        _settlements.ClaimAsync(Arg.Any<EventLease>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AccountSettlement?>(claim), Task.FromResult<AccountSettlement?>(null));
+        var closure = Substitute.For<ICheckoutClosure>();
+        closure.Id.Returns(checkout.ProviderId);
+        closure.ConfirmClosedUnpaidAsync(checkout.Id, Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<ProviderOrderId?>(new TimeoutException()));
+        var handler = new ClearExpiredCheckoutUrlsCommandHandler(
+            new Repository(0), _settlements, [closure], new FakeUnitOfWork(), _clock
+        );
+
+        await handler.Handle(new ClearExpiredCheckoutUrlsCommand(), TestContext.Current.CancellationToken);
+
+        await _settlements.Received(1).FinishAsync(
+            claim,
+            Arg.Is<IReadOnlyDictionary<CheckoutId, ProviderOrderId>>(items => !items.ContainsKey(checkout.Id)),
+            Arg.Is<IReadOnlySet<CheckoutId>>(items => items.Contains(checkout.Id)),
+            Arg.Any<CancellationToken>()
+        );
     }
 
     private sealed class Repository(params int[] batches) : IExpiredCheckoutUrlRepository
@@ -69,28 +125,5 @@ public sealed class ClearExpiredCheckoutUrlsCommandHandlerTests
 
             return Task.FromResult(_batches.Dequeue());
         }
-    }
-
-    private sealed class UnitOfWork : IUnitOfWork
-    {
-        public bool Conflicts { get; init; }
-
-        public async Task<TransactionOutcome<T>.CommitOutcome> ExecuteAsync<T>(
-            Func<CancellationToken, Task<T>> action,
-            CancellationToken cancellationToken
-        )
-        {
-            var value = await action(cancellationToken);
-
-            return Conflicts
-                ? new TransactionOutcome<T>.Conflicted()
-                : TransactionOutcome<T>.Committed.Create(value);
-        }
-
-        public Task<TransactionOutcome<T>> TryExecuteAsync<T>(
-            Func<CancellationToken, Task<TransactionStep<T>>> action,
-            CancellationToken cancellationToken
-        ) =>
-            throw new InvalidOperationException("The cleanup does not refuse its transaction.");
     }
 }

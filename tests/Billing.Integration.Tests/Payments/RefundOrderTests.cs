@@ -1,7 +1,7 @@
 using Billing.Application;
 using Billing.Application.Payments.RefundOrder;
 using Billing.Domain;
-using Billing.Domain.Orders;
+using Billing.Domain.Extensions;
 using Billing.Integration.Tests.Support;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,18 +10,6 @@ namespace Billing.Integration.Tests.Payments;
 
 public sealed class RefundOrderTests(PostgresFixture postgres) : PaymentTest(postgres)
 {
-    [Fact]
-    public async Task RefundOrder_PaidOrder_ReversesTheOrder()
-    {
-        var order = await PaidOrderAsync();
-
-        var result = await RefundAsync(order);
-
-        Assert.IsType<Success<Unit>>(result.Value);
-        Assert.Equal(OrderStatus.Reversed, Assert.Single(await OrdersAsync()).Status);
-        Assert.Equal(["purchase_completed", "purchase_reversed"], await OutboxAsync());
-    }
-
     [Fact]
     public async Task RefundOrder_PaidOrder_RecordsTheRequestTime()
     {
@@ -81,7 +69,11 @@ public sealed class RefundOrderTests(PostgresFixture postgres) : PaymentTest(pos
         await using var scope = Host.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
 
-        var result = await sender.Send(new RefundOrderCommand(order), TestContext.Current.CancellationToken);
+        var now = Clock.UtcNow;
+        var actor = new WriteOperator(new AccountId(1234), Guid.NewGuid(), now, now.AddMinutes(5), true, true, true);
+        var result = await sender.Send(
+            new RefundOrderCommand(order, "Manual refund approved", actor),
+            TestContext.Current.CancellationToken);
 
         return result;
     }

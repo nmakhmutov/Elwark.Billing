@@ -14,6 +14,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Billing.Api/Billing.Api.csproj" />
+    <ProjectReference Include="../../src/Billing.Cli/Billing.Cli.csproj" ReferenceOutputAssembly="false" />
+    <AssemblyMetadata Include="BillingCliOutput"
+                      Value="$(MSBuildProjectDirectory)/../../src/Billing.Cli/bin/$(Configuration)/$(TargetFramework)" />
     <ProjectReference Include="../../src/Billing.Worker/Billing.Worker.csproj" Aliases="worker" />
   </ItemGroup>
   <ItemGroup>

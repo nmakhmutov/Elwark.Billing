@@ -5,7 +5,11 @@ using EventId = Billing.Domain.EventId;
 
 namespace Billing.Application.Payments.RetryReviewEvent;
 
-public sealed record RetryReviewEventCommand(EventId EventId, DateTimeOffset UpdatedAt) : ICommand<Result<Unit>>;
+public sealed record RetryReviewEventCommand(EventId EventId, DateTimeOffset UpdatedAt, WriteOperator Operator)
+    : ICommand<Result<Unit>>
+{
+    public override string ToString() => nameof(RetryReviewEventCommand);
+}
 
 internal sealed partial class RetryReviewEventCommandHandler(
     IProviderEventRepository events,
@@ -56,7 +60,20 @@ internal sealed partial class RetryReviewEventCommandHandler(
         if (state.SetAsideAt != expected)
             return Refused(new Failure.ConcurrentUpdate());
 
-        var returned = await events.ReturnToQueueAsync(command.EventId, expected, clock.UtcNow, cancellationToken);
+        var locked = await events.LockStateAsync(command.EventId, cancellationToken);
+        var conflict = locked?.Reason == ReviewReason.ProviderOrderConflict
+            && await events.ConflictsWithRejectionAsync(command.EventId, cancellationToken);
+        var now = clock.UtcNow;
+        if (!command.Operator.CanWrite(now))
+            return Refused(new Failure.WriteOperatorDenied());
+
+        if (locked != state)
+            return Refused(new Failure.ConcurrentUpdate());
+
+        if (conflict)
+            return Refused(new Failure.EventConflictsWithRejection());
+
+        var returned = await events.ReturnToQueueAsync(command.EventId, expected, now, cancellationToken);
 
         return returned
             ? TransactionStep<Result<Unit>>.CommitStep.Create(new Success<Unit>(Unit.Value))

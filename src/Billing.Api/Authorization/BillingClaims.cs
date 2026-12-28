@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Billing.Api.Configuration;
 using Billing.Application;
+using Billing.Domain;
 using Billing.Infrastructure.Security;
 
 namespace Billing.Api.Authorization;
@@ -23,6 +24,14 @@ internal static class BillingClaims
 
     extension(ClaimsPrincipal user)
     {
+        internal bool IsAccountEventsCaller() =>
+            user.GetSingle("aud") == BillingPolicies.AccountEventsAudience
+            && user.GetSingle("sub") == Identity
+            && user.IsClient(Identity)
+            && user.GetSingle("gty") == ClientCredentials
+            && !user.HasClaim(claim => claim.Type == "act")
+            && user.GetSingle("scope") == BillingPolicies.AccountEvents;
+
         internal bool IsReceiptsCaller() =>
             user.GetSingle("aud") == BillingPolicies.MachineAudience
             && user.GetSingle("sub") == Identity
@@ -64,6 +73,30 @@ internal static class BillingClaims
             && user.HasScope(scope)
             && IsBackofficeActor(user.GetSingle("act"));
 
+        internal WriteOperator? FindWriteOperator(DateTimeOffset now)
+        {
+            if (!user.IsOperator(BillingPolicies.WriteOperations)
+                || !user.IsInRole(BillingPolicies.AdminRole)
+                || !TryReadUnixTime(user.GetSingle("elwark:user_verified_at"), out var verified)
+                || !TryReadUnixTime(user.GetSingle("exp"), out var expiry))
+                return null;
+
+            var actor = long.Parse(user.GetSingle("sub")!, CultureInfo.InvariantCulture);
+            var session = Guid.Parse(user.GetSingle("sid")!);
+
+            var writeOperator = new WriteOperator(
+                new AccountId(actor),
+                session,
+                verified,
+                expiry,
+                true,
+                true,
+                true
+            );
+
+            return writeOperator.CanWrite(now) ? writeOperator : null;
+        }
+
         private bool IsClient(string client) =>
             user.GetSingle("client_id") == client
             && user.FindAll("azp")
@@ -79,6 +112,18 @@ internal static class BillingClaims
                 .ToArray() is [var value]
                 ? value
                 : null;
+    }
+
+    private static bool TryReadUnixTime(string? claim, out DateTimeOffset time)
+    {
+        time = default;
+        if (!long.TryParse(claim, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            || seconds > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+            return false;
+
+        time = DateTimeOffset.FromUnixTimeSeconds(seconds);
+
+        return true;
     }
 
     private static bool IsBackofficeActor(string? actor)

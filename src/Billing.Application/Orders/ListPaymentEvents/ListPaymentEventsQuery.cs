@@ -14,17 +14,14 @@ internal sealed class ListPaymentEventsQueryHandler(IOrderLedgerReader orders)
         CancellationToken cancellationToken
     )
     {
-        var order = await orders.FindAsync(query.OrderId, cancellationToken);
-        if (order is null)
-            return new Failure.OrderNotFound();
-
         var events = await orders.ListEventsAsync(
-            order.ProviderId,
-            order.ProviderOrderId,
+            query.OrderId,
             query.Page.Offset,
             query.Page.Limit + 1,
             cancellationToken
         );
+
+        if (events is null) return new Failure.OrderNotFound();
 
         return new Success<PagedList<PaymentEventDetails>>(
             PagedList<PaymentEventDetails>.From(events, query.Page.Limit)

@@ -17,6 +17,8 @@ internal sealed class ScriptedProvider : IPaymentProvider
 
     public bool Silent { get; set; }
 
+    public Task<ProviderCheckoutResult>? PendingAnswer { get; set; }
+
     public List<ProviderCheckoutRequest> Requests { get; } = [];
 
     public Func<ProviderCheckoutRequest, ProviderCheckoutResult> Answer { get; set; }
@@ -31,8 +33,8 @@ internal sealed class ScriptedProvider : IPaymentProvider
     {
         Requests.Add(request);
 
-        return Silent
+        return PendingAnswer ?? (Silent
             ? new TaskCompletionSource<ProviderCheckoutResult>().Task
-            : Task.FromResult(Answer(request));
+            : Task.FromResult(Answer(request)));
     }
 }

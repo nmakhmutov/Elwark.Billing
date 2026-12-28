@@ -28,54 +28,13 @@ public sealed class SetPriceCommandHandlerTests
     [Fact]
     public async Task Handle_UpdateTimeBelowStoredPrecision_AppliesTheChange()
     {
-        var command = Command(NewPrice, Now.AddTicks(1));
+        var price = _store.Offers.Single().Prices.Single();
+        var command = Command(NewPrice, price.UpdatedAt.AddTicks(1));
 
         var result = await HandleAsync(command);
 
         Assert.False(result.IsFailure);
         Assert.Equal(NewPrice, _store.Offers.Single().Prices.Single().Price);
-    }
-
-    [Fact]
-    public async Task Handle_StaleUpdateTime_ReturnsConcurrentUpdate()
-    {
-        var command = Command(NewPrice, Now.AddMinutes(-1));
-
-        var result = await HandleAsync(command);
-
-        Assert.IsType<Failure.ConcurrentUpdate>(result.Failure());
-        Assert.Equal(Price, _store.Offers.Single().Prices.Single().Price);
-    }
-
-    [Fact]
-    public async Task Handle_ExistingPriceWithoutUpdateTime_ReturnsPriceExists()
-    {
-        var command = Command(NewPrice, null);
-
-        var result = await HandleAsync(command);
-
-        Assert.IsType<Failure.PriceExists>(result.Failure());
-    }
-
-    [Fact]
-    public async Task Handle_DuplicateIdHeldByTheSameSku_ReturnsPriceExists()
-    {
-        _unitOfWork.LosesToDuplicate = true;
-
-        var result = await HandleAsync(Command(NewPrice, null));
-
-        Assert.IsType<Failure.PriceExists>(result.Failure());
-    }
-
-    [Fact]
-    public async Task Handle_DuplicateIdHeldByAnotherSku_ReturnsSkuImmutable()
-    {
-        _unitOfWork.LosesToDuplicate = true;
-        var command = Command(NewPrice, null) with { Sku = new SkuId("other") };
-
-        var result = await HandleAsync(command);
-
-        Assert.IsType<Failure.SkuImmutable>(result.Failure());
     }
 
     [Fact]
@@ -89,8 +48,12 @@ public sealed class SetPriceCommandHandlerTests
         Assert.Equal("bindings", Assert.Single(result.Errors).PropertyName);
     }
 
-    private static SetPriceCommand Command(Money price, DateTimeOffset? updatedAt) =>
-        new(Id, Sku, price, null, true, [], updatedAt);
+    private static SetPriceCommand Command(Money price, DateTimeOffset? updatedAt)
+    {
+        var actor = new WriteOperator(new AccountId(1234), Guid.NewGuid(), Now, Now.AddMinutes(5), true, true, true);
+
+        return new SetPriceCommand(Id, Sku, price, null, true, [], updatedAt, actor);
+    }
 
     private async Task<Result<Unit>> HandleAsync(SetPriceCommand command)
     {

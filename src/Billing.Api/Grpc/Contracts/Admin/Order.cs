@@ -12,7 +12,6 @@ public sealed partial class Order
         var message = new Order
         {
             OrderId = Billing.V1.OrderId.From(order.Id),
-            AccountId = AccountId.From(order.AccountId),
             Sku = SkuId.From(order.Sku),
             AmountMinor = order.Price.MinorUnits,
             Currency = order.Price.Currency.Value,
@@ -25,6 +24,8 @@ public sealed partial class Order
             ProviderItem = order.ProviderItem.Value,
             PriceId = V1.PriceId.From(order.PriceId)
         };
+        if (order.AccountId is { } buyer)
+            message.AccountId = AccountId.From(buyer);
         if (!order.ProviderOrderId.IsEmpty)
             message.ProviderOrderId = order.ProviderOrderId.Value;
 

@@ -16,6 +16,8 @@ internal sealed class InMemoryStore : IOfferRepository, IPaymentProviderReposito
 
     public List<Checkout> Checkouts { get; } = [];
 
+    public bool AccountActive { get; set; } = true;
+
     public Action ProvidersLoading { get; set; } = () => { };
 
     public Task<Offer?> LoadForCreationAsync(SkuId sku, CancellationToken cancellationToken) =>
@@ -65,6 +67,12 @@ internal sealed class InMemoryStore : IOfferRepository, IPaymentProviderReposito
 
     public void Add(PaymentProvider provider) =>
         Providers.Add(provider);
+
+    public Task<AccountId?> FindOwnerAsync(CheckoutId id, CancellationToken cancellationToken) =>
+        Task.FromResult<AccountId?>(Checkouts.SingleOrDefault(checkout => checkout.Id == id)?.AccountId);
+
+    public Task<bool> LockActiveAccountAsync(AccountId accountId, CancellationToken cancellationToken) =>
+        Task.FromResult(AccountActive);
 
     public Task<Checkout?> LoadCurrentAsync(
         ProductId productId,

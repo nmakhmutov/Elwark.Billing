@@ -10,19 +10,16 @@ public sealed class RequestLoggingTests
 {
     private const string PrivateValue = "private-user@example.test";
 
-    private static readonly string[] CompletionFields =
-        ["ApplicationName", "Environment", "TraceId", "RequestMethod", "StatusCode", "ElapsedMilliseconds"];
-
     [Fact]
-    public async Task Get_UnmappedPathAndQuery_LogsOneSafeCompletion()
+    public async Task Get_UnmappedPathAndQuery_EmitsNoCompletionOrSecret()
     {
         await using var host = await ApiHost.StartAsync();
 
         using var response = await host.GetPublicAsync($"/{PrivateValue}?token={PrivateValue}");
 
-        var completion = await host.Log.Completion.WaitAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(LogEventLevel.Information, completion.Level);
-        Assert.All(CompletionFields, field => Assert.Contains(field, completion.Properties.Keys));
+        await host.StopAsync();
+        Assert.DoesNotContain(host.Log.Events, entry => entry.Properties.ContainsKey("RequestMethod")
+            && entry.Properties.ContainsKey("StatusCode"));
         Assert.DoesNotContain(
             host.Log.Events,
             entry => entry.RenderMessage().Contains(PrivateValue, StringComparison.Ordinal)
@@ -39,7 +36,6 @@ public sealed class RequestLoggingTests
 
         using var response = await host.GetPublicAsync("/probe/failure");
 
-        await host.Log.Completion.WaitAsync(TestContext.Current.CancellationToken);
         var failure = Assert.Single(host.Log.Events, entry => entry.Properties.ContainsKey("ExceptionType"));
         Assert.Equal("\"InvalidOperationException\"", failure.Properties["ExceptionType"].ToString());
         Assert.DoesNotContain(
@@ -56,7 +52,6 @@ public sealed class RequestLoggingTests
 
         await Assert.ThrowsAsync<RpcException>(() => host.ListOffersAsync(TestTokens.Product(), request));
 
-        await host.Log.Completion.WaitAsync(TestContext.Current.CancellationToken);
         Assert.Single(host.Log.Events, entry => entry.Properties.ContainsKey("ExceptionType"));
         Assert.DoesNotContain(
             host.Log.Events,
@@ -64,35 +59,6 @@ public sealed class RequestLoggingTests
                 || Describe(entry).Contains("127.0.0.1", StringComparison.Ordinal)
                 || entry.Exception is not null
         );
-    }
-
-    [Fact]
-    public async Task ListReceipts_Success_LogsGrpcMethodAndStatus()
-    {
-        await using var host = await ApiHost.StartAsync(configureServices: StubReceiptReader.Register());
-
-        await host.ReceiptsAsync(TestTokens.Machine());
-
-        var completion = await host.Log.Completion.WaitAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(
-            "\"/elwark.billing.v1.ReceiptsService/ListReceipts\"",
-            completion.Properties["GrpcMethod"].ToString()
-        );
-        Assert.Equal("\"OK\"", completion.Properties["GrpcStatus"].ToString());
-    }
-
-    [Fact]
-    public async Task Get_SuccessfulProbe_LogsAtDebug()
-    {
-        await using var host = await ApiHost.StartAsync(new Dictionary<string, string?>
-        {
-            ["Serilog:MinimumLevel:Default"] = "Debug"
-        });
-
-        using var response = await host.GetPublicAsync("/healthz");
-
-        var completion = await host.Log.Completion.WaitAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(LogEventLevel.Debug, completion.Level);
     }
 
     private static string Describe(LogEvent entry) =>

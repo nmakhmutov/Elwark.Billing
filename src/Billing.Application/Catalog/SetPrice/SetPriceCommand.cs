@@ -13,7 +13,8 @@ public sealed record SetPriceCommand(
     Country? Country,
     bool Active,
     IReadOnlyList<ProviderRoute> Routes,
-    DateTimeOffset? UpdatedAt
+    DateTimeOffset? UpdatedAt,
+    WriteOperator Operator
 ) : ICommand<Result<Unit>>;
 
 internal sealed class SetPriceCommandHandler(
@@ -54,6 +55,10 @@ internal sealed class SetPriceCommandHandler(
             return Refused(conflict);
 
         var known = await AreKnownAsync(command.Routes, cancellationToken);
+        var now = clock.UtcNow;
+        if (!command.Operator.CanWrite(now))
+            return Refused(new Failure.WriteOperatorDenied());
+
         if (!known)
             return Refused(new Failure.UnknownProvider());
 
@@ -63,7 +68,7 @@ internal sealed class SetPriceCommandHandler(
             command.Country,
             command.Active,
             command.Routes,
-            clock.UtcNow
+            now
         );
 
         return set switch

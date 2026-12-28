@@ -1,13 +1,11 @@
-using Billing.Api.Hosting;
 using Billing.Application;
-using Billing.Application.Catalog.SeedDevelopmentCatalog;
+using Billing.Application.Catalog.SeedFakeCatalog;
 using Billing.Domain;
 using Billing.Domain.Offers;
 using Billing.Domain.PaymentProviders;
 using Billing.Infrastructure.Persistence;
 using Billing.Integration.Tests.Support;
 using Mediator;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -16,6 +14,9 @@ namespace Billing.Integration.Tests.Infrastructure;
 
 public sealed class CatalogPersistenceTests(PostgresFixture postgres) : DatabaseTest(postgres)
 {
+    private const string FolioProSku = "folio.pro.v1.seats-2";
+    private const int FolioProPriceMinorUnits = 7900;
+
     [Theory]
     [InlineData(null)]
     [InlineData("DE")]
@@ -46,23 +47,42 @@ public sealed class CatalogPersistenceTests(PostgresFixture postgres) : Database
         await MigrateAsync();
 
         var offer = Assert.Single(await ReadOffersAsync());
-        Assert.Equal(new SkuId(CatalogSeeding.Sku), offer.Sku);
-        Assert.Equal(["major", "seats"], offer.Attributes.Items.Select(item => item.Key));
+        Assert.Equal(new SkuId(FolioProSku), offer.Sku);
+        Assert.Equal(new ProductId(TestProducts.Folio), offer.ProductId);
+        Assert.Equal(
+            [new SkuAttribute("major", "1"), new SkuAttribute("seats", "2")],
+            offer.Attributes.Items
+        );
         var price = Assert.Single(offer.Prices);
         Assert.Null(price.Country);
+        Assert.Equal(new Money(FolioProPriceMinorUnits, new Currency("EUR")), price.Price);
         Assert.Equal(PaymentProvider.Fake, Assert.Single(price.ProviderItems).ProviderId);
     }
 
     [Fact]
     public async Task MigrateDatabase_ExistingOffer_IsNotOverwritten()
     {
-        await Postgres.SeedOfferAsync(CatalogSeeding.Sku, TestProducts.Fit);
+        await Postgres.SeedOfferAsync(FolioProSku, TestProducts.Fit);
 
         await MigrateAsync();
 
         var offer = Assert.Single(await ReadOffersAsync());
         Assert.Equal(new ProductId(TestProducts.Fit), offer.ProductId);
         Assert.Equal(2, offer.Prices.Count);
+    }
+
+    [Fact]
+    public async Task MigrateDatabase_LegacyOffer_PreservesItAndAddsTheCurrentOffer()
+    {
+        await Postgres.SeedOfferAsync(CatalogSeeding.Sku, TestProducts.Folio);
+
+        await MigrateAsync();
+
+        var offers = await ReadOffersAsync();
+        Assert.Equal(2, offers.Count);
+        var saved = Assert.Single(offers, offer => offer.Sku == new SkuId(CatalogSeeding.Sku));
+        Assert.Equal(2, saved.Prices.Count);
+        Assert.Contains(offers, offer => offer.Sku == new SkuId(FolioProSku));
     }
 
     [Fact]
@@ -84,7 +104,7 @@ public sealed class CatalogPersistenceTests(PostgresFixture postgres) : Database
     }
 
     [Fact]
-    public async Task SeedDevelopmentCatalog_ParallelRuns_BothSucceed()
+    public async Task SeedFakeCatalog_ParallelRuns_BothSucceed()
     {
         await using var blocker = await BlockingTransaction.StartAsync(
             Postgres,
@@ -108,23 +128,15 @@ public sealed class CatalogPersistenceTests(PostgresFixture postgres) : Database
     {
         await using var scope = Postgres.CreateScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        var result = await sender.Send(new SeedDevelopmentCatalogCommand(), TestContext.Current.CancellationToken);
+        var result = await sender.Send(new SeedFakeCatalogCommand(), TestContext.Current.CancellationToken);
 
         return result;
     }
 
     private async Task MigrateAsync()
     {
-        var builder = WebApplication.CreateBuilder(
-            new WebApplicationOptions { EnvironmentName = Environments.Development }
-        );
-        builder.Configuration[PostgresConnectionSettings.ConnectionStringKey] = Postgres.ConnectionString;
-        builder.Configuration["Billing:Identity:Authority"] = BillingFactory.Issuer;
-        builder.Configuration["Network:PublicHost"] = "localhost";
-        builder.Configuration["Network:GrpcAllowedHosts"] = "localhost";
-        builder.AddBillingApi();
-        await using var app = builder.Build();
-        await app.MigrateBillingDatabaseAsync();
+        var run = await Postgres.MigrateAsync(Environments.Development);
+        Assert.True(run.ExitCode == 0, run.Error);
     }
 
     private async Task<IReadOnlyList<Offer>> ReadOffersAsync()

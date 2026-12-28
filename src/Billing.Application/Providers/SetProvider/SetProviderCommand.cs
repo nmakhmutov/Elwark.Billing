@@ -9,7 +9,8 @@ public sealed record SetProviderCommand(
     ProviderId ProviderId,
     bool Enabled,
     int Priority,
-    IReadOnlyList<Currency> Currencies
+    IReadOnlyList<Currency> Currencies,
+    WriteOperator Operator
 ) : ICommand<Result<Unit>>;
 
 internal sealed class SetProviderCommandHandler(
@@ -25,11 +26,14 @@ internal sealed class SetProviderCommandHandler(
     )
     {
         var provider = await providers.LoadForUpdateAsync(command.ProviderId, cancellationToken);
+        var now = clock.UtcNow;
+        if (!command.Operator.CanWrite(now))
+            return Refused(new Failure.WriteOperatorDenied());
+
         var needsAdapter = provider is null || command.Enabled;
         if (needsAdapter && !adapters.Any(adapter => adapter.Id == command.ProviderId))
             return Refused(new Failure.ProviderAdapterMissing());
 
-        var now = clock.UtcNow;
         if (provider is null)
         {
             provider = PaymentProvider.Register(command.ProviderId, command.Priority, command.Currencies, now);

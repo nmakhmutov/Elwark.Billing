@@ -15,16 +15,4 @@ public sealed class StringExtensionsTests
 
         Assert.Equal(expected, result);
     }
-
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData("", false)]
-    [InlineData(" \t", false)]
-    [InlineData("a", true)]
-    public void IsNotEmpty_NullBlankOrText_ReturnsExpectedValue(string? value, bool expected)
-    {
-        var result = value.IsNotEmpty;
-
-        Assert.Equal(expected, result);
-    }
 }

@@ -49,12 +49,29 @@ internal sealed class OperationCalls(ApiHost host)
                     .ResponseAsync,
             ["SetProvider"] = (host, options) =>
                 host.Operations.SetProviderAsync(Provider(), options).ResponseAsync,
+            ["ListRefundReviews"] = (host, options) =>
+                host.Operations.ListRefundReviewsAsync(new ListRefundReviewsRequest(), options).ResponseAsync,
+            ["RequestRefundCheck"] = (host, options) =>
+                host.Operations.RequestRefundCheckAsync(new RequestRefundCheckRequest { Attempt = Attempt() }, options)
+                    .ResponseAsync,
+            ["ConfirmRefundResult"] = (host, options) =>
+                host.Operations.ConfirmRefundResultAsync(new ConfirmRefundResultRequest
+                {
+                    Attempt = Attempt(),
+                    ProviderConfirmationId = "provider-proof",
+                    Reason = "Verified refund"
+                }, options).ResponseAsync,
             ["RefundOrder"] = (host, options) =>
-                host.Operations.RefundOrderAsync(new RefundOrderRequest { OrderId = Order() }, options).ResponseAsync
+                host.Operations.RefundOrderAsync(
+                    new RefundOrderRequest { OrderId = Order(), Reason = "Manual refund approved" },
+                    options).ResponseAsync
         };
 
     public Task InvokeAsync(string operation, SecurityTokenDescriptor? token = null) =>
         _calls[operation](host, host.Call(token));
+
+    private static RefundAttemptRef Attempt() =>
+        new() { OrderId = Order(), Sequence = 1, UpdatedAt = Timestamp.FromDateTimeOffset(TestTime.Now) };
 
     private static WireOrderId Order() =>
         WireOrderId.From(new OrderId(Guid.CreateVersion7()));

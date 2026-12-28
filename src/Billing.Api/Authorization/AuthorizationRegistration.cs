@@ -1,6 +1,5 @@
 using Billing.Api.Configuration;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.Extensions.Options;
 
 namespace Billing.Api.Authorization;
 
@@ -14,10 +13,8 @@ internal static class AuthorizationRegistration
             services.AddSingleton<IAuthorizationHandler, OperatorAuthorizationHandler>();
             services.AddSingleton<IAuthorizationHandler, MaintenanceAuthorizationHandler>();
             services.AddSingleton<IAuthorizationHandler, CheckoutAuthorizationHandler>();
-            services.AddSingleton<IValidateOptions<ProductsOptions>, ProductsOptions.Validator>();
-            services.AddOptions<ProductsOptions>()
-                .BindConfiguration(ProductsOptions.SectionPath)
-                .ValidateOnStart();
+            services.AddOptionsWithValidateOnStart<ProductsOptions, ProductsOptions.Validator>()
+                .BindConfiguration(ProductsOptions.SectionPath);
             services.AddSingleton<IAuthorizationMiddlewareResultHandler, GrpcAuthorizationResultHandler>();
             var deny = new AuthorizationPolicyBuilder()
                 .RequireAssertion(context => context.Resource is HttpContext http && http.GetEndpoint() is null)
@@ -25,6 +22,9 @@ internal static class AuthorizationRegistration
             services.AddAuthorizationBuilder()
                 .SetDefaultPolicy(deny)
                 .SetFallbackPolicy(deny)
+                .AddPolicy(BillingPolicies.AccountEvents, policy => policy
+                    .RequireAuthenticatedUser()
+                    .RequireAssertion(context => context.User.IsAccountEventsCaller()))
                 .AddPolicy(BillingPolicies.ReadReceipts, policy => policy
                     .RequireAuthenticatedUser()
                     .AddRequirements(new ReceiptsRequirement()))

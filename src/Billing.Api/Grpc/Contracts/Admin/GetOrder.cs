@@ -12,5 +12,9 @@ public sealed partial class GetOrderRequest
 public sealed partial class GetOrderResponse
 {
     internal static GetOrderResponse From(OrderDetails order) =>
-        new() { Order = V1.Order.From(order) };
+        new()
+        {
+            Order = V1.Order.From(order),
+            PendingRefund = order.PendingRefund is { } refund ? RefundReview.From(refund) : null
+        };
 }

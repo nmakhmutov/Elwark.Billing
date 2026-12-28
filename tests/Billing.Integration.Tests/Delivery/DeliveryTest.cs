@@ -127,7 +127,9 @@ public abstract class DeliveryTest(PostgresFixture postgres) : PaymentTest(postg
     {
         using var bound = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         bound.CancelAfter(Patience);
-        while ((await RowsAsync()).Count != count)
+        await using var scope = Postgres.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        while (await context.Set<OutboxRow>().CountAsync(bound.Token) != count)
             await Task.Delay(PollInterval, bound.Token);
     }
 

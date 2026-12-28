@@ -1,3 +1,4 @@
+using Billing.Application;
 using Billing.Application.Providers;
 using Billing.Application.Providers.SetProvider;
 using Billing.Domain.Extensions;
@@ -7,8 +8,8 @@ namespace Elwark.Contracts.Billing.Admin.V1;
 
 public sealed partial class Provider
 {
-    internal SetProviderCommand ToCommand() =>
-        new(V1.ProviderId.ToDomain(ProviderId), Enabled, Priority.ToPriority(), ToCurrencies());
+    internal SetProviderCommand ToCommand(WriteOperator writeOperator) =>
+        new(V1.ProviderId.ToDomain(ProviderId), Enabled, Priority.ToPriority(), ToCurrencies(), writeOperator);
 
     private DomainCurrency[] ToCurrencies()
     {
