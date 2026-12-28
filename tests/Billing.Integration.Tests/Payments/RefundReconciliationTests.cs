@@ -118,6 +118,106 @@ public sealed class RefundReconciliationTests(PostgresFixture postgres) : Paymen
     }
 
     [Fact]
+    public async Task Restore_DeletedAccountWithConfirmedRefund_ReappliesDeletionAndReconcilesTwice()
+    {
+        await StartRefundAsync();
+        var orderId = Assert.Single(await OrdersAsync()).Id;
+        var payment = Assert.IsType<ProviderRefundRequest>(_provider.LastPayment);
+        var observations = new List<ProviderRefundRequest>();
+        var other = new AccountId(Account + 1);
+        var otherOrder = OrderId.New();
+        await Postgres.SeedPurchaseAsync(otherOrder.Value, other.Value, Clock.UtcNow);
+        var deletion = new ReceiveAccountDeletedCommand(EventId.New(), new AccountId(Account), Clock.UtcNow);
+        var backup = await Postgres.BackupAsync();
+        try
+        {
+            _provider.Observe = request =>
+            {
+                observations.Add(request);
+                Assert.Equal(payment, request);
+
+                return new ProviderRefundObservation.Confirmed(
+                    PaymentProvider.Fake,
+                    payment,
+                    new ProviderEventId("recovery-proof"),
+                    ReversalReason.Refund
+                );
+            };
+            await ReplayDeletionAsync(deletion);
+            Clock.Advance(TimeSpan.FromMinutes(2));
+            await ProcessAsync();
+            await Host.ClearExpiredCheckoutUrlsAsync(TestTokens.Maintenance());
+            Clock.Advance(TimeSpan.FromDays(30));
+            await Host.ClearExpiredCheckoutUrlsAsync(TestTokens.Maintenance());
+            await using (var expired = Host.CreateScope())
+            {
+                var db = expired.ServiceProvider.GetRequiredService<BillingDbContext>();
+                Assert.Empty(await db.Set<AccountDeletionReceipt>().ToListAsync(TestContext.Current.CancellationToken));
+            }
+
+            var settled = (await OrdersAsync()).Single(item => item.Id == orderId);
+            Assert.Null(settled.AccountId);
+            Assert.Equal(OrderStatus.Reversed, settled.Status);
+            await RestoreAndVerifyAsync(backup, deletion, orderId, other, otherOrder);
+            await RestoreAndVerifyAsync(backup, deletion, orderId, other, otherOrder);
+
+            Assert.Equal(1, _provider.Payments);
+            Assert.Equal(3, _provider.Reads);
+            Assert.Equal(3, observations.Count);
+            Assert.All(observations, request => Assert.Equal(payment, request));
+        }
+        finally
+        {
+            await Postgres.RemoveBackupAsync(backup);
+        }
+    }
+
+    private async Task RestoreAndVerifyAsync(
+        string backup,
+        ReceiveAccountDeletedCommand deletion,
+        OrderId orderId,
+        AccountId other,
+        OrderId otherOrder
+    )
+    {
+        await Postgres.RestoreAsync(backup);
+        var restored = (await OrdersAsync()).Single(item => item.Id == orderId);
+        Assert.Equal(new AccountId(Account), restored.AccountId);
+        Assert.Equal(OrderStatus.Paid, restored.Status);
+        Assert.Equal(RefundCheckStatus.Waiting, restored.RefundCheckStatus);
+        await ReplayDeletionAsync(deletion);
+        await ProcessAsync();
+        await Host.ClearExpiredCheckoutUrlsAsync(TestTokens.Maintenance());
+
+        await using var verify = Host.CreateScope();
+        var db = verify.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var ct = TestContext.Current.CancellationToken;
+        var orders = await db.Set<Order>().AsNoTracking().ToListAsync(ct);
+        var deleted = Assert.Single(orders, item => item.Id == orderId);
+        Assert.Null(deleted.AccountId);
+        Assert.Empty(deleted.Attributes.Items);
+        Assert.Equal(OrderStatus.Reversed, deleted.Status);
+        Assert.Equal(other, Assert.Single(orders, item => item.Id == otherOrder).AccountId);
+        var receipts = verify.ServiceProvider.GetRequiredService<IReceiptReader>();
+        Assert.Empty(await receipts.ListAsync(new AccountId(Account), null, 10, ct));
+        Assert.Null(await receipts.FindAsync(new AccountId(Account), orderId, ct));
+        Assert.NotNull(await receipts.FindAsync(other, otherOrder, ct));
+        Assert.Empty(await db.Set<AccountDeletionJob>().ToListAsync(ct));
+        Assert.Empty(await OutboxAsync());
+        var attempt = await db.Set<ManualRefundAttempt>().SingleAsync(ct);
+        Assert.Equal(ManualRefundOutcome.Confirmed, attempt.Outcome);
+        await Postgres.AssertRecoveryOwnersAsync(orderId.Value, otherOrder.Value, other.Value);
+    }
+
+    private async Task ReplayDeletionAsync(ReceiveAccountDeletedCommand deletion)
+    {
+        await using var scope = Host.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        var result = await sender.Send(deletion, TestContext.Current.CancellationToken);
+        Assert.True(Assert.IsType<Success<bool>>(result.Value).Value);
+    }
+
+    [Fact]
     public async Task Reconcile_MismatchedEvidence_RequiresReviewWithoutReversal()
     {
         await StartRefundAsync();
@@ -708,6 +808,7 @@ public sealed class RefundReconciliationTests(PostgresFixture postgres) : Paymen
         public TimeSpan MinimumInterval => TimeSpan.FromSeconds(1);
         public int Payments => _payments;
         public int Reads => _reads;
+        public ProviderRefundRequest? LastPayment { get; private set; }
         public bool Block { get; set; }
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -717,6 +818,7 @@ public sealed class RefundReconciliationTests(PostgresFixture postgres) : Paymen
         public Task<ProviderRefundResult> RefundAsync(ProviderRefundRequest request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _payments);
+            LastPayment = request;
 
             return Task.FromResult<ProviderRefundResult>(new ProviderRefundResult.Uncertain());
         }
