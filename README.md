@@ -129,6 +129,23 @@ timeout 900 bash tools/smoke/run.sh
 
 API принимает подписанные ES384 токены доступа с опубликованным `kid`. Политика чтения чеков требует клиента `elwark.identity.api`, аудиторию `billing` и scope `billing.receipts.read`. Для делегированных вызовов Backoffice используются аудитория `billing-admin` и scopes `billing.admin.read`, `billing.admin.write`. Чтение доступно ролям `billing.viewer` и `billing.admin`, запись только `billing.admin`. `OperationsService` на внутреннем порту даёт Backoffice предложения, цены, провайдеров, заказы, их платёжные события, ручной возврат, список отложенных на разбор событий и их повторную постановку в очередь. Токены выдаёт [обмен в Identity](../Elwark.Backoffice/docs/ACCESS-CONTROL.md#http-контракт-каталога-billing), он разрешён только клиенту `elwark.backoffice.web`.
 
+### Проверка чеков в Identity
+
+Нужны образы Identity (Api, Cli) и Billing (Api, Worker, Cli), отдельные базы и временный центр сертификации.
+В Identity задайте `Billing__Address` и `Oidc__Clients__IdentityApi__ClientSecret`. Billing работает в `Development`
+с `FakeProvider`. Для серии покупок с одного адреса поднимите `RateLimit__Checkout__Burst`
+и `RateLimit__Checkout__RequestsPerMinute`. Вместо Google подключите заглушку, как в
+[совместной проверке](../Elwark.Backoffice/docs/local-checks.md#совместная-проверка-billing).
+
+1. Зарегистрируйте три аккаунта. Для первого оплатите 22 заказа, для второго один, у третьего покупок нет.
+   Один заказ первого верните, ещё одну оплату отклоните.
+2. В `/account/purchases` первый видит 20 новых чеков и ещё два на следующей странице, второй только свой,
+   третий пустой список. Возвращённый чек остаётся доступным с отметкой.
+3. Чужой, неизвестный и неоплаченный заказ отвечают `404`. Чужой токен страницы не раскрывает чеки.
+   Прямой вызов без токена получает `UNAUTHENTICATED`, с токеном Folio — `PERMISSION_DENIED`.
+4. Остановите Billing. Список и чек отвечают `503` с сообщением. После запуска чеки снова видны.
+5. В логах не должно быть токенов, секретов и адресов почты.
+
 ## Удаление аккаунта
 
 Identity.Api вызывает `elwark.identity.events.v1.AccountEventsReceiverService.DeliverAccountEvent`
