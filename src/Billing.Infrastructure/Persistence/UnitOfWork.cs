@@ -4,7 +4,6 @@ using Billing.Domain.Orders;
 using Billing.Domain.Orders.Events;
 using Billing.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Billing.Infrastructure.Persistence;
@@ -53,23 +52,12 @@ public sealed partial class UnitOfWork(
             TransactionStep<T>.CommitStep commit =>
                 await CommitAsync(transaction, commit.Value, cancellationToken),
             TransactionStep<T>.RollbackStep rollback =>
-                await RollbackStepAsync(transaction, rollback, cancellationToken)
+                TransactionOutcome<T>.Refused.Create(rollback.Value)
         };
     }
 
-    private static async Task<TransactionOutcome<T>> RollbackStepAsync<T>(
-        IDbContextTransaction transaction,
-        TransactionStep<T>.RollbackStep rollback,
-        CancellationToken cancellationToken
-    )
-    {
-        await transaction.RollbackAsync(cancellationToken);
-
-        return TransactionOutcome<T>.Refused.Create(rollback.Value);
-    }
-
     private async Task<TransactionOutcome<T>.Committed> CommitAsync<T>(
-        IDbContextTransaction transaction,
+        OwnedTransaction transaction,
         T value,
         CancellationToken cancellationToken
     )
@@ -126,11 +114,11 @@ public sealed partial class UnitOfWork(
         }
     }
 
-    private async Task<IDbContextTransaction> BeginAsync(CancellationToken cancellationToken)
+    private async Task<OwnedTransaction> BeginAsync(CancellationToken cancellationToken)
     {
         var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
-        return transaction;
+        return new OwnedTransaction(transaction, logger);
     }
 
     [LoggerMessage(LogLevel.Information, "Aggregate transaction conflicted with a concurrent update")]
